@@ -172,7 +172,7 @@ class DatasetAnalyzer:
         name: str = "dataset",
         constant_relative_tolerance: float = DEFAULT_CONSTANT_RELATIVE_TOLERANCE,
     ) -> None:
-        self.dataframe = _clean_dataframe(dataframe)
+        self.dataframe = clean_dataframe(dataframe)
         self.name = name
         self.constant_relative_tolerance = constant_relative_tolerance
         self._analysis: DatasetAnalysis | None = None
@@ -510,7 +510,7 @@ class DatasetAnalyzer:
         return _display_name(column)
 
 
-def _clean_dataframe(dataframe: pd.DataFrame) -> pd.DataFrame:
+def clean_dataframe(dataframe: pd.DataFrame) -> pd.DataFrame:
     """Blank out instrument no-reading markers before any statistics."""
 
     cleaned = dataframe.copy()

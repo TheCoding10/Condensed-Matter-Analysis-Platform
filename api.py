@@ -46,7 +46,7 @@ from search_engine import (
     rank_by_signal_to_noise_ratio,
     top_n,
 )
-from visualization import detect_columns, make_line_plot, save_figure
+from visualization import detect_columns, make_line_plot, save_figure, standard_plot_specs
 
 
 OUTPUT_DIR = Path("/tmp/output") if ON_VERCEL else Path("output")
@@ -320,25 +320,18 @@ def experiment_guide(filename: str, request: Request):
 @app.get("/api/experiments/{filename}/standard-plots")
 def standard_plots(filename: str, request: Request):
     experiment = _find_experiment(request, filename)
-    columns = _detect_columns(experiment)
-    specs = [
-        (
-            columns.counter or columns.primary_measurement,
-            columns.magnetic_field,
-            "Magnetic Field vs Counter",
-        ),
-        (columns.temperature, columns.magnetic_field, "Magnetic Field vs Temperature"),
-        (columns.timestamp, columns.magnetic_field, "Timestamp vs Magnetic Field"),
-    ]
+    _detect_columns(experiment)
+    specs = standard_plot_specs(experiment)
 
     stem = Path(experiment.filename).stem
     plots = []
-    for x_column, y_column, title in specs:
+    for spec in specs:
+        x_column, y_column, title = spec.x_column, spec.y_column, spec.title
         if x_column is None or y_column is None:
             plots.append({"title": title, "url": None})
             continue
         figure, _axis = make_line_plot(experiment, x_column=x_column, y_column=y_column, title=title)
-        suffix = title.lower().replace(" ", "_")
+        suffix = spec.filename_suffix
         path = cli.PLOTS_DIR / f"{stem}_{suffix}.png"
         save_figure(figure, path)
         plt.close(figure)

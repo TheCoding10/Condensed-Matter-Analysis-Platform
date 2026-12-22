@@ -13,6 +13,7 @@ import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
+from dataset_analyzer import clean_dataframe
 from experiment_loader import Experiment
 
 
@@ -36,6 +37,38 @@ class ExperimentColumns:
     measurements: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class StandardPlotSpec:
+    """Coordinates, title, and stable filename for one diagnostic plot."""
+
+    x_column: str
+    y_column: str | None
+    title: str
+    filename_suffix: str
+
+
+def standard_plot_specs(experiment: Experiment) -> tuple[StandardPlotSpec, ...]:
+    """Share axis assignments between the CLI and dashboard."""
+
+    columns = detect_columns(experiment)
+    signal = columns.counter or columns.primary_measurement
+    return (
+        StandardPlotSpec(
+            columns.magnetic_field, signal,
+            f"{_axis_label(signal)} vs Magnetic Field" if signal else "Frequency vs Magnetic Field",
+            "field_vs_counter",
+        ),
+        StandardPlotSpec(
+            columns.temperature, columns.magnetic_field,
+            "Magnetic Field vs Temperature", "field_vs_temperature",
+        ),
+        StandardPlotSpec(
+            columns.timestamp, columns.magnetic_field,
+            "Magnetic Field vs Time", "timestamp_vs_field",
+        ),
+    )
+
+
 def detect_columns(experiment: Experiment) -> ExperimentColumns:
     """Detect field, timestamp, temperature, angle, and measurement columns."""
 
@@ -44,7 +77,7 @@ def detect_columns(experiment: Experiment) -> ExperimentColumns:
     timestamp = _find_prefixed_column(columns, "Timestamp_")
     temperature = _find_prefixed_column_by_options(
         columns,
-        ("RuO_T_", "Cx_T_", "Cernox_T_", "DR_Temp_", "Cernox_"),
+        ("RuO_T_", "Cx_T_", "Cernox_T_", "SmpCrnx_T_", "DR_Temp_", "DR_temp_", "Cernox_"),
     )
     angle = _find_optional_prefixed_column(columns, "Angle_")
     counter = _find_optional_prefixed_column(columns, "Counter_")
@@ -56,7 +89,11 @@ def detect_columns(experiment: Experiment) -> ExperimentColumns:
         angle,
     }
     measurements = tuple(
-        column for column in columns if column not in structural_columns
+        column for column in columns
+        if column not in structural_columns
+        and not column.startswith((
+            "RuO_T_", "Cx_T_", "Cernox_", "SmpCrnx_", "DR_Temp_", "DR_temp_", "Steps_",
+        ))
     )
     primary_measurement = counter or _choose_primary_measurement(measurements)
 
@@ -83,9 +120,8 @@ def plot_magnetic_field_vs_counter(
     Keep the historical function name and output filename for compatibility.
     """
 
-    columns = detect_columns(experiment)
-    signal_column = columns.counter or columns.primary_measurement
-    if signal_column is None:
+    spec = standard_plot_specs(experiment)[0]
+    if spec.y_column is None:
         LOGGER.warning(
             "Skipping signal plot for %s: no measurement column",
             experiment.filename,
@@ -94,11 +130,11 @@ def plot_magnetic_field_vs_counter(
 
     return _plot_experiment_columns(
         experiment,
-        x_column=columns.magnetic_field,
-        y_column=signal_column,
-        title=f"{_axis_label(signal_column)} vs Magnetic Field",
+        x_column=spec.x_column,
+        y_column=spec.y_column,
+        title=spec.title,
         output_dir=output_dir,
-        filename_suffix="field_vs_counter",
+        filename_suffix=spec.filename_suffix,
         show=show,
         save=save,
     )
@@ -111,16 +147,16 @@ def plot_magnetic_field_vs_temperature(
     show: bool = False,
     save: bool = True,
 ) -> Path | None:
-    """Plot magnetic field as a function of RuO temperature."""
+    """Plot magnetic field as a function of the selected thermometer."""
 
-    columns = detect_columns(experiment)
+    spec = standard_plot_specs(experiment)[1]
     return _plot_experiment_columns(
         experiment,
-        x_column=columns.temperature,
-        y_column=columns.magnetic_field,
-        title="Magnetic Field vs Temperature",
+        x_column=spec.x_column,
+        y_column=spec.y_column,
+        title=spec.title,
         output_dir=output_dir,
-        filename_suffix="field_vs_temperature",
+        filename_suffix=spec.filename_suffix,
         show=show,
         save=save,
     )
@@ -135,14 +171,14 @@ def plot_timestamp_vs_magnetic_field(
 ) -> Path | None:
     """Plot magnetic field as a function of timestamp."""
 
-    columns = detect_columns(experiment)
+    spec = standard_plot_specs(experiment)[2]
     return _plot_experiment_columns(
         experiment,
-        x_column=columns.timestamp,
-        y_column=columns.magnetic_field,
-        title="Timestamp vs Magnetic Field",
+        x_column=spec.x_column,
+        y_column=spec.y_column,
+        title=spec.title,
         output_dir=output_dir,
-        filename_suffix="timestamp_vs_field",
+        filename_suffix=spec.filename_suffix,
         show=show,
         save=save,
     )
@@ -211,7 +247,7 @@ def make_line_plot(
 ) -> tuple[Figure, Axes]:
     """Create a publication-ready line plot for two DataFrame columns."""
 
-    dataframe = experiment.dataframe
+    dataframe = clean_dataframe(experiment.dataframe)
     if x_column not in dataframe.columns:
         raise ValueError(f"missing x column: {x_column}")
     if y_column not in dataframe.columns:
@@ -323,9 +359,11 @@ def _safe_stem(experiment: Experiment) -> str:
 
 
 def _axis_label(column: str) -> str:
+    if column.startswith(("Cernox_R_", "SmpCrnx_R_")):
+        return f"{column} (Ω)"
     if column.startswith("Timestamp_"):
         return f"{column} (s)"
-    if column.startswith(("RuO_T_", "Cx_T_", "Cernox_T_", "DR_Temp_", "Cernox_")):
+    if column.startswith(("RuO_T_", "Cx_T_", "Cernox_T_", "SmpCrnx_T_", "DR_Temp_", "DR_temp_", "Cernox_")):
         return f"{column} (K)"
     if column.startswith("Field_"):
         return f"{column} (T)"
