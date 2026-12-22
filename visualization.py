@@ -78,11 +78,14 @@ def plot_magnetic_field_vs_counter(
     show: bool = False,
     save: bool = True,
 ) -> Path | None:
-    """Plot magnetic field as a function of counter/readout."""
+    """Plot counter/readout as a function of magnetic field.
+
+    Keep the historical function name and output filename for compatibility.
+    """
 
     columns = detect_columns(experiment)
-    x_column = columns.counter or columns.primary_measurement
-    if x_column is None:
+    signal_column = columns.counter or columns.primary_measurement
+    if signal_column is None:
         LOGGER.warning(
             "Skipping signal plot for %s: no measurement column",
             experiment.filename,
@@ -91,9 +94,9 @@ def plot_magnetic_field_vs_counter(
 
     return _plot_experiment_columns(
         experiment,
-        x_column=x_column,
-        y_column=columns.magnetic_field,
-        title=f"Magnetic Field vs {x_column}",
+        x_column=columns.magnetic_field,
+        y_column=signal_column,
+        title=f"{_axis_label(signal_column)} vs Magnetic Field",
         output_dir=output_dir,
         filename_suffix="field_vs_counter",
         show=show,
