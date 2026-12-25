@@ -6,7 +6,7 @@ export interface AuthCheckResponse {
 }
 
 export interface LoadDatasetResponse {
-  kind?: 'project'
+  kind?: 'project' | 'scan'
   dataset?: string
   count: number
   skipped: number
@@ -133,6 +133,7 @@ export interface SearchResponse {
 }
 
 export interface ExportResponse {
+  content_type?: string
   path: string
   filename?: string
   content?: string
@@ -196,4 +197,37 @@ export interface ProjectBundle {
   notes: string
   workbooks: ProjectWorkbook[]
   source_catalog: { path: string; bytes: number; status: string }[]
+}
+
+export interface ScanEntry {
+  id: string
+  run: string
+  filename: string
+  data_path: string
+  metadata_path: string
+  rows: number
+  columns: string[]
+  suggested_x: string | null
+  suggested_y: string | null
+  varying_coordinates: string[]
+  date: string
+  status: string
+  data_sha256: string
+  metadata_sha256: string
+}
+
+export interface ScanManifest {
+  label: string
+  notes: string
+  total_rows: number
+  empty_scans: number
+  scans: ScanEntry[]
+}
+
+export interface ScanDetail {
+  scan: ScanEntry
+  offset: number
+  rows: Record<string, number>[]
+  metadata: string
+  statistics: { column: string; minimum: number | null; maximum: number | null; distinct_values: number }[]
 }

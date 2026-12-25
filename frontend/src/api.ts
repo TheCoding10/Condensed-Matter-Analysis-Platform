@@ -9,6 +9,8 @@ import type {
   LoadDatasetResponse,
   ProjectBundle,
   PlotEntry,
+  ScanDetail,
+  ScanManifest,
   SearchRequest,
   SearchResponse,
   StandardPlotsResponse,
@@ -93,6 +95,13 @@ export function toPlotUrl(url: string | null): string | null {
 }
 
 export const api = {
+  scans: () => request<ScanManifest>('/api/scans'),
+  scan: (scanId: string, offset = 0) => request<ScanDetail>(`/api/scans/${encodeURIComponent(scanId)}?offset=${offset}&limit=100`),
+  scanPlot: (scanId: string, x: string, y: string, color: string, mode: string) => {
+    const query = new URLSearchParams({ x, y, mode, ...(color ? { color } : {}) })
+    return request<PlotEntry>(`/api/scans/${encodeURIComponent(scanId)}/plot?${query.toString()}`)
+  },
+  exportScan: (scanId: string, metadata = false) => request<ExportResponse>(`/api/scans/${encodeURIComponent(scanId)}/export?metadata=${metadata}`),
   project: () => request<ProjectBundle>('/api/project'),
   projectPlot: (workbookId: string, chartId: string) =>
     request<PlotEntry>(`/api/project/plots/${encodeURIComponent(workbookId)}/${encodeURIComponent(chartId)}`),
@@ -148,7 +157,7 @@ export const api = {
 export function saveExport(response: ExportResponse): string {
   if (response.content === undefined) return `Exported to ${response.path}`
   const filename = response.filename ?? 'export.csv'
-  const url = URL.createObjectURL(new Blob([response.content], { type: 'text/csv' }))
+  const url = URL.createObjectURL(new Blob([response.content], { type: response.content_type ?? 'text/csv' }))
   const link = document.createElement('a')
   link.href = url
   link.download = filename

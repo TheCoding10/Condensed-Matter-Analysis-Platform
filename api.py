@@ -27,7 +27,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -36,6 +36,7 @@ from pydantic import BaseModel
 import main as cli
 import remote_data
 import project_data
+import scan_data
 from dataset_analyzer import DatasetAnalyzer
 from experiment_loader import Experiment
 from search_engine import (
@@ -86,6 +87,12 @@ DATASET_ALIASES: dict[str, dict[str, str]] = {
         "path": f"{DATA_ROOT}/PFLTProjects/platform_data",
         "remote_prefix": "PFLTProjects/platform_data",
         "kind": "project",
+    },
+    "anl2019": {
+        "label": "ANL 2019",
+        "path": f"{DATA_ROOT}/ANL2019",
+        "remote_prefix": "ANL2019",
+        "kind": "scan",
     },
 }
 
@@ -169,8 +176,8 @@ def _remote_prefix(key: str) -> str:
 
 
 def _load_dataset(key: str) -> cli.DatasetLoadResult:
-    if DATASET_ALIASES.get(key, {}).get("kind") == "project":
-        raise HTTPException(status_code=400, detail="This dataset contains project workbooks. Use the Project data view.")
+    if DATASET_ALIASES.get(key, {}).get("kind") in {"project", "scan"}:
+        raise HTTPException(status_code=400, detail="Use this dataset's dedicated project or scan view.")
     with _load_lock:
         if key not in _datasets:
             try:
@@ -276,6 +283,15 @@ def _resolve_requested_path(raw_path: str) -> Path:
 @app.post("/api/dataset/load")
 def load_dataset(request: LoadDatasetRequest):
     project_key = (request.path or "").strip().lower()
+    if DATASET_ALIASES.get(project_key, {}).get("kind") == "scan":
+        scan_data.load_manifest.cache_clear()
+        scan_data.load_scan.cache_clear()
+        alias = DATASET_ALIASES[project_key]
+        manifest = scan_data.load_manifest(alias["path"], alias["remote_prefix"])
+        _state["current"] = project_key
+        _state["last_search_results"] = None
+        return {"dataset": project_key, "kind": "scan", "count": len(manifest["scans"]),
+                "skipped": 0, "filenames": [entry["id"] for entry in manifest["scans"]]}
     if DATASET_ALIASES.get(project_key, {}).get("kind") == "project":
         project_data.load_bundle.cache_clear()
         bundle = _project_bundle(project_key)
@@ -342,6 +358,69 @@ def list_experiments(request: Request):
     if remote_data.enabled() and key not in _datasets:
         return {"filenames": [Path(p).name for p in remote_data.list_files(_remote_prefix(key))]}
     return {"filenames": [Path(e.filename).name for e in _get_experiments(request)]}
+
+
+def _scan_alias(request: Request):
+    alias = DATASET_ALIASES.get(_dataset_key(request))
+    if alias is None or alias.get("kind") != "scan":
+        raise HTTPException(status_code=400, detail="Load a scan dataset first.")
+    return alias
+
+
+def _scan_source(request: Request, scan_id: str):
+    alias = _scan_alias(request)
+    try:
+        entry = scan_data.entry_for(alias["path"], alias["remote_prefix"], scan_id)
+        frame, metadata = scan_data.load_scan(alias["path"], alias["remote_prefix"], scan_id)
+        return entry, frame, metadata
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Scan not found.")
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@app.get("/api/scans")
+def scan_manifest(request: Request):
+    alias = _scan_alias(request)
+    return scan_data.load_manifest(alias["path"], alias["remote_prefix"])
+
+
+@app.get("/api/scans/{scan_id}")
+def scan_detail(scan_id: str, request: Request, offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=200)):
+    entry, frame, metadata = _scan_source(request, scan_id)
+    return {"scan": entry, "offset": offset, "rows": _records(frame.iloc[offset:offset+limit]),
+            "metadata": metadata, "statistics": [{"column": column, "minimum": float(frame[column].min()) if len(frame) else None,
+            "maximum": float(frame[column].max()) if len(frame) else None,
+            "distinct_values": int(frame[column].nunique())} for column in frame]}
+
+
+@app.get("/api/scans/{scan_id}/plot")
+def scan_plot(scan_id: str, request: Request, x: str, y: str, color: str | None = None, mode: str = "line"):
+    entry, frame, _metadata = _scan_source(request, scan_id)
+    try:
+        figure, axis = scan_data.make_plot(frame, x, y, color, mode)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    axis.set_title(f"{entry['run']}/{entry['filename']}: {y} vs {x}")
+    try:
+        path = cli.PLOTS_DIR / f"scan_{scan_id}_{secrets.token_hex(4)}.png"
+        save_figure(figure, path)
+    finally:
+        plt.close(figure)
+    return {"title": f"{y} vs {x}", "url": _plot_url(path)}
+
+
+@app.get("/api/scans/{scan_id}/export")
+def export_scan(scan_id: str, request: Request, metadata: bool = False):
+    alias = _scan_alias(request)
+    try:
+        entry = scan_data.entry_for(alias["path"], alias["remote_prefix"], scan_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Scan not found.")
+    relative = entry["metadata_path"] if metadata else entry["data_path"]
+    content = scan_data._fetch(alias["path"], alias["remote_prefix"], relative).decode("utf-8-sig")
+    return {"filename": f"ANL2019_{scan_id}{'_metadata' if metadata else ''}.txt", "path": relative,
+            "content": content, "content_type": "text/plain;charset=utf-8"}
 
 
 @app.get("/api/experiments/{filename}/guide")

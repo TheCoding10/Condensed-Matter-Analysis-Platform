@@ -4,6 +4,7 @@ import { SummaryPanel } from './components/SummaryPanel'
 import { SearchPanel } from './components/SearchPanel'
 import { ExperimentsPanel } from './components/ExperimentsPanel'
 import { ProjectPanel } from './components/ProjectPanel'
+import { ScanPanel } from './components/ScanPanel'
 
 type Tab = 'summary' | 'search' | 'experiments'
 
@@ -12,7 +13,7 @@ interface DatasetState {
   count: number
   skipped: number
   filenames: string[]
-  kind?: 'project'
+  kind?: 'project' | 'scan'
 }
 
 const initialDataset: DatasetState = { loaded: false, count: 0, skipped: 0, filenames: [] }
@@ -36,7 +37,7 @@ function App() {
             <h1 className="text-xl font-semibold">NHMFL Condensed Matter Analysis Platform</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {dataset.loaded
-                ? `${dataset.count} ${dataset.kind === 'project' ? 'workbooks' : `experiment${dataset.count === 1 ? '' : 's'}`} loaded${
+                ? `${dataset.count} ${dataset.kind === 'project' ? 'workbooks' : dataset.kind === 'scan' ? 'scans' : `experiment${dataset.count === 1 ? '' : 's'}`} loaded${
                     dataset.skipped ? ` · ${dataset.skipped} skipped` : ''
                   }`
                 : 'Load a dataset to get started.'}
@@ -59,8 +60,8 @@ function App() {
 
       <nav className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-6xl gap-1 px-4 sm:px-6">
-          {dataset.kind === 'project' ? (
-            <span className="border-b-2 border-indigo-600 px-3 py-3 text-sm font-medium text-indigo-600">Project data</span>
+          {dataset.kind ? (
+            <span className="border-b-2 border-indigo-600 px-3 py-3 text-sm font-medium text-indigo-600">{dataset.kind === 'scan' ? 'Scans' : 'Project data'}</span>
           ) : TABS.map(({ id, label }) => (
             <button
               key={id}
@@ -79,9 +80,10 @@ function App() {
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {dataset.kind === 'project' && <ProjectPanel key={loadId} />}
-        {dataset.kind !== 'project' && tab === 'summary' && <SummaryPanel datasetLoaded={dataset.loaded} />}
-        {dataset.kind !== 'project' && tab === 'search' && <SearchPanel datasetLoaded={dataset.loaded} />}
-        {dataset.kind !== 'project' && tab === 'experiments' &&
+        {dataset.kind === 'scan' && <ScanPanel key={loadId} />}
+        {!dataset.kind && tab === 'summary' && <SummaryPanel datasetLoaded={dataset.loaded} />}
+        {!dataset.kind && tab === 'search' && <SearchPanel datasetLoaded={dataset.loaded} />}
+        {!dataset.kind && tab === 'experiments' &&
           (dataset.loaded ? (
             <ExperimentsPanel filenames={dataset.filenames} />
           ) : (
