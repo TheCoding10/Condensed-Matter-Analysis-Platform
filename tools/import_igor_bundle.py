@@ -370,6 +370,84 @@ def render_preview(raw: bytes, suffix: str, out: Path) -> bool:
         return result.returncode == 0 and out.exists()
 
 
+SAMPLE_TOKEN = re.compile(r"(?<![A-Za-z0-9])(6[a-dA-D]|#\s?[13])(?![A-Za-z0-9])|Freq(6[a-dA-D])_|Sampl\s?(#\s?[13])")
+COIL_TOKEN = re.compile(r"(Red|Blue)\s?TDO", re.I)
+
+
+def legend_labels(text: str) -> dict[str, list[str]]:
+    """Igor legend entries: wave name -> labels typed next to its symbol."""
+    labels: dict[str, list[str]] = {}
+    for name, label in re.findall(r"\\s\('?([^')]+)'?\)\s*'?([^\\\r\n\"']+)", text):
+        labels.setdefault(name, []).append(label.strip())
+    return labels
+
+
+def round_significant(values: np.ndarray, digits: int) -> np.ndarray:
+    magnitude = np.floor(np.log10(np.abs(np.where(values == 0, 1, values))))
+    scale = 10.0 ** (magnitude - digits + 1)
+    return np.round(values / scale) * scale
+
+
+def same_values(data: np.ndarray, values: np.ndarray) -> str | None:
+    """'identical', 'rounded to N significant figures', or None."""
+    if np.allclose(data, values, rtol=1e-12, atol=0, equal_nan=True):
+        return "identical"
+    for digits in range(3, 7):  # copies that went through a spreadsheet
+        if np.allclose(data, round_significant(values, digits), rtol=1e-9, atol=0):
+            return f"rounded to {digits} significant figures"
+    return None
+
+
+def identify_channels(tc: list[dict], igor: list[dict], out: Path) -> None:
+    """Find Igor waves holding exactly a logger file's Freq 1 / Freq 2 values.
+
+    The sample (and coil colour, where stated) then comes from that wave's
+    name or the legend the group typed for it: matching values, not names.
+    """
+    by_length: dict[int, list[tuple[dict, dict, Path]]] = {}
+    legends: dict[str, dict[str, list[str]]] = {}
+    for pxp in igor:
+        folder = out / "igor" / pxp["id"]
+        info = json.loads((folder / "info.json").read_text())
+        legends[pxp["id"]] = legend_labels((folder / "history.txt").read_text() + (folder / "recreation.txt").read_text())
+        for wave in info["waves"]:
+            if wave.get("stored") and len(wave["shape"]) == 1 and wave["dtype"].startswith("float"):
+                by_length.setdefault(wave["shape"][0], []).append((pxp, wave, folder))
+    for entry in tc:
+        lines = (out / "tc" / f"{entry['id']}.txt").read_text().splitlines()[1:]
+        table = np.array([[float(v) for v in line.split("\t")[:len(TC_HEADER)]] for line in lines if line.strip()])
+        entry["channels"] = {}
+        for column in ("Freq 1", "Freq 2"):
+            values = table[:, TC_HEADER.index(column)] if len(table) else np.array([])
+            if len(values) < 20 or np.ptp(values) == 0:
+                continue
+            matches = []
+            for pxp, wave, folder in by_length.get(len(values), []):
+                data = np.load(folder / f"w{wave['index']}.npy")
+                how = same_values(data, values)
+                if how:
+                    matches.append((pxp, wave, how))
+            samples, coils, evidence = set(), set(), []
+            for pxp, wave, how in matches:
+                texts = [wave["name"], *legends[pxp["id"]].get(wave["name"], [])]
+                found = set()
+                for text in texts:
+                    for groups in SAMPLE_TOKEN.findall(text):
+                        token = next(g for g in groups if g).replace(" ", "")
+                        found.add(token)
+                    coils.update(c.lower() for c in COIL_TOKEN.findall(text))
+                samples |= found
+                evidence.append(f"{PurePosixPath(pxp['source']).name}: wave {wave['name']}, values {how}"
+                                + (f" (legend: {'; '.join(legends[pxp['id']][wave['name']])})" if wave["name"] in legends[pxp["id"]] else ""))
+            if matches:
+                entry["channels"][column] = {
+                    "sample": sorted(samples)[0] if len(samples) == 1 else None,
+                    "conflict": sorted(samples) if len(samples) > 1 else None,
+                    "coil": f"{coils.pop()} TDO" if len(coils) == 1 else None,
+                    "evidence": evidence[:6],
+                }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("root", type=Path)
@@ -434,6 +512,23 @@ def main() -> None:
             loaded_by.setdefault((folder, comparable(name)), []).append(pxp["source"])
     for entry in tc:
         entry["loaded_by"] = sorted(set(loaded_by.get((entry["date_folder"], comparable(entry["name"])), [])))
+    identify_channels(tc, igor, out)
+    problems.append(
+        "BetaGa_TCmeasurements.pxp loads two logger files that are not in this zip: 241016 "
+        "'AhadAmbient.6a/6b' (renamed Freq 1 -> Freq6b_RedTDO, Freq 2 -> Freq6a_BlueTDO) and 241017 "
+        "'AhadAmbient.017_6d6c_upSwp' (Freq 1 -> Freq6d_RedTDO, Freq 2 -> Freq6c_BlueTDO). Their values "
+        "match no file here, so their sample and coil names are not applied to any file."
+    )
+    for entry in tc:
+        named = {c: v["sample"] for c, v in entry["channels"].items() if v.get("sample")}
+        if entry["sample_hint"] is None and len(named) == 2:
+            entry["sample_hint"] = f"{named['Freq 1']}/{named['Freq 2']}"
+            entry["sample_source"] = "Igor waves holding the same values"
+        elif entry["sample_hint"]:
+            entry["sample_source"] = "file name"
+        for column, value in entry["channels"].items():
+            if value.get("conflict"):
+                problems.append(f"{entry['source']}: Igor waves with identical {column} values name different samples ({', '.join(value['conflict'])}).")
     duplicate_names = {}
     for pxp in igor:
         duplicate_names.setdefault(PurePosixPath(pxp["source"]).name, []).append(pxp["source"])
@@ -445,7 +540,10 @@ def main() -> None:
                 "figures": figures, "excluded": excluded, "problems": problems,
                 "tc_notes": ("The logger files state no units. Freq 1 / Freq 2 are TDO frequency readings; the "
                              "group's Igor graphs divide them by 10^6 and label the axis MHz, and the plots here "
-                             "do the same. Its analyses name Freq 1 the red TDO coil and Freq 2 the blue one. "
+                             "do the same. Which sample each Freq channel measured is shown where the file name "
+                             "says it or where an Igor wave holds the same values under a sample name. "
+                             "Red/blue TDO coil names appear only for two files that are not in this zip "
+                             "(see Problems), so no coil colour is assigned here. "
                              "Therm_R is the thermometer reading (the group's Igor waves name it Resistance6a6b etc.; no unit stated). "
                              "Volt 1 / Volt 2 have no stated meaning or unit.")}
     (out / "manifest.json").write_text(json.dumps(finite(manifest), indent=1, allow_nan=False))

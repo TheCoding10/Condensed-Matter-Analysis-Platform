@@ -20,8 +20,8 @@ import remote_data
 TC_CHANNELS = {
     # name -> (axis label, multiplier). The files state no units; Freq is shown
     # the way the group's Igor graphs show it (value / 10^6, labelled MHz).
-    "Freq 1": ("Freq 1, red TDO coil (recorded value / 10^6; Igor labels this MHz)", 1e-6),
-    "Freq 2": ("Freq 2, blue TDO coil (recorded value / 10^6; Igor labels this MHz)", 1e-6),
+    "Freq 1": ("Freq 1 (recorded value / 10^6; Igor labels this MHz)", 1e-6),
+    "Freq 2": ("Freq 2 (recorded value / 10^6; Igor labels this MHz)", 1e-6),
     "Volt 1": ("Volt 1 (as recorded, no unit stated)", 1.0),
     "Volt 2": ("Volt 2 (as recorded, no unit stated)", 1.0),
     "Therm_R": ("Therm_R (as recorded, no unit stated)", 1.0),

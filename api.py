@@ -580,7 +580,9 @@ def igor_tc_plot(request: Request, files: str, y: str = "Freq 1", x: str = "Temp
         entry = entries.get(tc_id)
         if entry is None:
             raise HTTPException(status_code=404, detail="Tc file not found.")
-        label = f"{entry['date_folder'] or ''} {entry['name']}" + (f" ({entry['sample_hint']})" if entry.get("sample_hint") else "")
+        sample = (entry.get("channels") or {}).get(y, {}).get("sample")
+        label = f"{entry['date_folder'] or ''} {entry['name']}" + (
+            f" · {y} = sample {sample}" if sample else f" ({entry['sample_hint']})" if entry.get("sample_hint") else "")
         traces.append((label.strip(), igor_data.tc_table(root, prefix, tc_id)))
     figure = igor_data.tc_figure(traces, x_name=x, y_name=y, title=f"{y} vs {x}")
     return {"url": _save_plot(figure, "igor_tc")}

@@ -342,6 +342,8 @@ export interface IgorTcEntry {
   direction: string
   header_note: string | null
   loaded_by: string[]
+  sample_source?: string
+  channels?: Record<string, { sample: string | null; conflict: string[] | null; evidence: string[] }>
 }
 
 export interface IgorFileEntry {

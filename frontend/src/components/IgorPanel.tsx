@@ -104,14 +104,17 @@ function TcSection({ bundle }: { bundle: IgorManifest }) {
             <option value="">All days</option>{days.map((d) => <option key={d}>{d}</option>)}
           </select>
         </div>
-        <p className="text-xs text-slate-500">Sample names are shown only where the file name says them. "Used in" lists Igor files whose history loads this exact file.</p>
-        <Table columns={['', 'Day', 'File', 'Sample', 'Rows', 'Temperature (K)', 'Path', 'Used in']}>
+        <p className="text-xs text-slate-500">"Sample" comes from the file name, or from Igor waves holding the same values under a sample name. "Freq 1 / Freq 2" shows which sample each channel measured, only where an Igor wave with the same values names it (hover for the evidence). "Used in" lists Igor files whose history loads this exact file.</p>
+        <Table columns={['', 'Day', 'File', 'Sample', 'Freq 1 / Freq 2', 'Rows', 'Temperature (K)', 'Path', 'Used in']}>
           {files.map((t) => (
             <tr key={t.id} className={chosen.includes(t.id) ? 'bg-indigo-50 dark:bg-indigo-950/40' : ''}>
               <td className="px-3 py-2"><input type="checkbox" aria-label={`Select ${t.name}`} checked={chosen.includes(t.id)} onChange={() => toggle(t.id)} /></td>
               <td className="px-3 py-2 tabular-nums">{t.date_folder ?? '—'}</td>
               <td className="px-3 py-2 font-mono text-xs break-all" title={t.source}>{t.name}{t.source.includes('!/') && <span className="block text-slate-500">inside {t.source.split('!/')[0].split('/').pop()}</span>}{t.header_note && <span className="block text-amber-700 dark:text-amber-400">{t.header_note}</span>}</td>
-              <td className="px-3 py-2">{t.sample_hint ?? '—'}</td>
+              <td className="px-3 py-2">{t.sample_hint ?? '—'}{t.sample_hint && t.sample_source && <span className="block text-xs text-slate-500">from {t.sample_source}</span>}</td>
+              <td className="px-3 py-2 whitespace-nowrap" title={Object.entries(t.channels ?? {}).map(([c, v]) => `${c}: ${v.evidence.join(' | ')}`).join('\n')}>
+                {(['Freq 1', 'Freq 2'] as const).map((c) => t.channels?.[c]?.sample ?? (t.channels?.[c]?.conflict ? 'conflict' : '—')).join(' / ')}
+              </td>
               <td className="px-3 py-2 tabular-nums">{t.rows.toLocaleString()}</td>
               <td className="px-3 py-2 whitespace-nowrap tabular-nums">{t.temperature_range ? `${formatNumber(t.temperature_range[0])} – ${formatNumber(t.temperature_range[1])}` : '—'}</td>
               <td className="px-3 py-2">{t.direction}</td>

@@ -86,6 +86,18 @@ class ParsingTests(unittest.TestCase):
         self.assertEqual(import_igor_bundle.sample_hint("241016/AhadAmbient.002_6a_DownSwp"), "6a/6b")
         self.assertIsNone(import_igor_bundle.sample_hint("241018/AhadAmbient.003"))
 
+    def test_value_matching(self):
+        values = np.array([4270469.95587, 4270194.22252, 3022034.88462])
+        same = import_igor_bundle.same_values
+        self.assertEqual(same(values.copy(), values), "identical")
+        self.assertEqual(same(np.array([4270000.0, 4270000.0, 3020000.0]), values), "rounded to 3 significant figures")
+        self.assertIsNone(same(np.array([4270000.0, 4270000.0, 3030000.0]), values))  # one value off
+        self.assertIsNone(same(values[::-1].copy(), values))
+
+    def test_legend_labels(self):
+        text = '\tLegend/C/N=text0/J "\\s(\'Freq1_0.1\') Sampl #1_0.1min/K\r\\s(Freq_2) other"'
+        self.assertEqual(import_igor_bundle.legend_labels(text), {"Freq1_0.1": ["Sampl #1_0.1min/K"], "Freq_2": ["other"]})
+
     def test_json_has_no_infinities(self):
         self.assertEqual(import_igor_bundle.finite({"r": [float("inf"), 1.0]}), {"r": [None, 1.0]})
 

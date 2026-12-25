@@ -31,14 +31,24 @@ or time.
   readings (about 0.8 million to 126 million as recorded). The group's Igor
   graphs divide them by 10⁶ and label the axis MHz; the platform does the
   same and says so on the axis.
-- The Igor analyses name Freq 1 the red TDO coil and Freq 2 the blue coil.
+- Which sample each Freq channel measured is taken from the Igor files by
+  matching values: an Igor wave holding the same numbers (identical, or
+  rounded to 3–6 significant figures after going through a spreadsheet)
+  under a sample name or legend. Result: 6C/6D files have Freq 1 = 6D and
+  Freq 2 = 6C (five files, including the unnamed 241105 `AhadAmbient.001`);
+  #1/#3 files have Freq 1 = #1 (eight files) and Freq 2 = #3 where a legend
+  names that copy (two files).
+- Red/blue TDO coil names appear only for 241016 `AhadAmbient.6a/6b` and
+  241017 `AhadAmbient.017_6d6c_upSwp`, which Igor loaded but which are not
+  in this zip (no file here holds their values). So no coil colour is given.
 - Therm_R is the thermometer reading. The group's Igor waves name it
   Resistance6a6b etc., but no unit is stated, so it is shown as recorded.
 - "Path" describes how temperature moved, e.g. "Cooled, then warmed"
   (moves under 0.5 K are ignored). Most UpDown and SlowCool files do both.
 - Volt 1 and Volt 2 have no stated meaning or unit, so they are shown as
   recorded.
-- Samples (6a/6b, 6C/6D, #1/#3) are shown only where the file name says them.
+- Samples (6a/6b, 6C/6D, #1/#3) are shown where the file name says them or
+  where matching Igor values name them.
 - "Used in" lists Igor files whose history loads that exact day-folder file.
 
 **Igor files.** There are 13 `.pxp` experiments, read with igor2.
