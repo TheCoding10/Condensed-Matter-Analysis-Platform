@@ -11,6 +11,10 @@ import type {
   PlotEntry,
   ScanDetail,
   ScanManifest,
+  WaveformManifest,
+  WaveformDetail,
+  WaveformPlot,
+  SourceChunk,
   SearchRequest,
   SearchResponse,
   StandardPlotsResponse,
@@ -95,6 +99,10 @@ export function toPlotUrl(url: string | null): string | null {
 }
 
 export const api = {
+  waveforms: () => request<WaveformManifest>('/api/waveforms'),
+  waveform: (id: string, offset = 0) => request<WaveformDetail>(`/api/waveforms/${encodeURIComponent(id)}?offset=${offset}&limit=100`),
+  waveformPlot: (id: string, x: string, y: string, start: number, stop: number) => request<WaveformPlot>(`/api/waveforms/${encodeURIComponent(id)}/plot?${new URLSearchParams({ x, y, start: String(start), stop: String(stop) }).toString()}`),
+  waveformChunk: (id: string, offset: number) => request<SourceChunk>(`/api/waveforms/${encodeURIComponent(id)}/source-chunk?offset=${offset}&length=1048576`),
   scans: () => request<ScanManifest>('/api/scans'),
   scan: (scanId: string, offset = 0) => request<ScanDetail>(`/api/scans/${encodeURIComponent(scanId)}?offset=${offset}&limit=100`),
   scanPlot: (scanId: string, x: string, y: string, color: string, mode: string) => {

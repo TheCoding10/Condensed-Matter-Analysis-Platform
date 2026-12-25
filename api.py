@@ -37,6 +37,7 @@ import main as cli
 import remote_data
 import project_data
 import scan_data
+import waveform_data
 from dataset_analyzer import DatasetAnalyzer
 from experiment_loader import Experiment
 from search_engine import (
@@ -93,6 +94,12 @@ DATASET_ALIASES: dict[str, dict[str, str]] = {
         "path": f"{DATA_ROOT}/ANL2019",
         "remote_prefix": "ANL2019",
         "kind": "scan",
+    },
+    "pulsewaveforms": {
+        "label": "Pulse Waveforms",
+        "path": f"{DATA_ROOT}/Pulse_Waveforms",
+        "remote_prefix": "Pulse_Waveforms",
+        "kind": "waveform",
     },
 }
 
@@ -176,8 +183,8 @@ def _remote_prefix(key: str) -> str:
 
 
 def _load_dataset(key: str) -> cli.DatasetLoadResult:
-    if DATASET_ALIASES.get(key, {}).get("kind") in {"project", "scan"}:
-        raise HTTPException(status_code=400, detail="Use this dataset's dedicated project or scan view.")
+    if DATASET_ALIASES.get(key, {}).get("kind") in {"project", "scan", "waveform"}:
+        raise HTTPException(status_code=400, detail="Use this dataset's dedicated data view.")
     with _load_lock:
         if key not in _datasets:
             try:
@@ -283,6 +290,15 @@ def _resolve_requested_path(raw_path: str) -> Path:
 @app.post("/api/dataset/load")
 def load_dataset(request: LoadDatasetRequest):
     project_key = (request.path or "").strip().lower()
+    if DATASET_ALIASES.get(project_key, {}).get("kind") == "waveform":
+        waveform_data.manifest.cache_clear()
+        waveform_data.text_table.cache_clear()
+        alias = DATASET_ALIASES[project_key]
+        catalog = waveform_data.manifest(alias["path"], alias["remote_prefix"])
+        _state["current"] = project_key
+        _state["last_search_results"] = None
+        return {"dataset": project_key, "kind": "waveform", "count": len(catalog["files"]),
+                "skipped": 0, "filenames": [entry["path"] for entry in catalog["files"]]}
     if DATASET_ALIASES.get(project_key, {}).get("kind") == "scan":
         scan_data.load_manifest.cache_clear()
         scan_data.load_scan.cache_clear()
@@ -421,6 +437,65 @@ def export_scan(scan_id: str, request: Request, metadata: bool = False):
     content = scan_data._fetch(alias["path"], alias["remote_prefix"], relative).decode("utf-8-sig")
     return {"filename": f"ANL2019_{scan_id}{'_metadata' if metadata else ''}.txt", "path": relative,
             "content": content, "content_type": "text/plain;charset=utf-8"}
+
+
+def _waveform_alias(request: Request):
+    alias = DATASET_ALIASES.get(_dataset_key(request))
+    if alias is None or alias.get("kind") != "waveform":
+        raise HTTPException(status_code=400, detail="Load a waveform dataset first.")
+    return alias
+
+
+def _waveform_entry(request: Request, entry_id: str):
+    alias = _waveform_alias(request)
+    try:
+        return alias, waveform_data.entry_for(alias["path"], alias["remote_prefix"], entry_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Recording not found.")
+
+
+@app.get("/api/waveforms")
+def waveform_manifest(request: Request):
+    alias = _waveform_alias(request)
+    return waveform_data.manifest(alias["path"], alias["remote_prefix"])
+
+
+@app.get("/api/waveforms/{entry_id}")
+def waveform_detail(entry_id: str, request: Request, offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=200)):
+    alias, entry = _waveform_entry(request, entry_id)
+    try:
+        rows = waveform_data.table_page(alias["path"], alias["remote_prefix"], entry, offset, limit)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    return {"entry": entry, "offset": offset, "rows": rows}
+
+
+@app.get("/api/waveforms/{entry_id}/plot")
+def waveform_plot(entry_id: str, request: Request, x: str, y: str, start: int = Query(0, ge=0), stop: int | None = Query(None, ge=1)):
+    alias, entry = _waveform_entry(request, entry_id)
+    try:
+        figure, info = waveform_data.plot_data(alias["path"], alias["remote_prefix"], entry, x, y, start, stop)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    try:
+        path = cli.PLOTS_DIR / f"waveform_{entry_id}_{secrets.token_hex(4)}.png"
+        save_figure(figure, path)
+    finally:
+        plt.close(figure)
+    return {"title": entry["path"], "url": _plot_url(path), **info}
+
+
+@app.get("/api/waveforms/{entry_id}/source-chunk")
+def waveform_source_chunk(entry_id: str, request: Request, offset: int = Query(0, ge=0), length: int = Query(1048576, ge=1, le=1048576)):
+    alias, entry = _waveform_entry(request, entry_id)
+    if offset > entry["bytes"]:
+        raise HTTPException(status_code=416, detail="Offset is beyond the source file.")
+    end = min(offset + length, entry["bytes"])
+    raw = waveform_data.fetch(alias["path"], alias["remote_prefix"], entry["path"], offset, end) if end > offset else b""
+    if len(raw) != end-offset:
+        raise HTTPException(status_code=502, detail="Incomplete source byte range.")
+    return {"data": base64.b64encode(raw).decode("ascii"), "offset": offset, "next_offset": end,
+            "total_bytes": entry["bytes"], "sha256": entry["sha256"]}
 
 
 @app.get("/api/experiments/{filename}/guide")

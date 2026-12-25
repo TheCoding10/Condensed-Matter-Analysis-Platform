@@ -5,6 +5,7 @@ import { SearchPanel } from './components/SearchPanel'
 import { ExperimentsPanel } from './components/ExperimentsPanel'
 import { ProjectPanel } from './components/ProjectPanel'
 import { ScanPanel } from './components/ScanPanel'
+import { WaveformPanel } from './components/WaveformPanel'
 
 type Tab = 'summary' | 'search' | 'experiments'
 
@@ -13,7 +14,7 @@ interface DatasetState {
   count: number
   skipped: number
   filenames: string[]
-  kind?: 'project' | 'scan'
+  kind?: 'project' | 'scan' | 'waveform'
 }
 
 const initialDataset: DatasetState = { loaded: false, count: 0, skipped: 0, filenames: [] }
@@ -37,7 +38,7 @@ function App() {
             <h1 className="text-xl font-semibold">NHMFL Condensed Matter Analysis Platform</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {dataset.loaded
-                ? `${dataset.count} ${dataset.kind === 'project' ? 'workbooks' : dataset.kind === 'scan' ? 'scans' : `experiment${dataset.count === 1 ? '' : 's'}`} loaded${
+                ? `${dataset.count} ${dataset.kind === 'project' ? 'workbooks' : dataset.kind === 'scan' ? 'scans' : dataset.kind === 'waveform' ? 'recordings' : `experiment${dataset.count === 1 ? '' : 's'}`} loaded${
                     dataset.skipped ? ` · ${dataset.skipped} skipped` : ''
                   }`
                 : 'Load a dataset to get started.'}
@@ -61,7 +62,7 @@ function App() {
       <nav className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-6xl gap-1 px-4 sm:px-6">
           {dataset.kind ? (
-            <span className="border-b-2 border-indigo-600 px-3 py-3 text-sm font-medium text-indigo-600">{dataset.kind === 'scan' ? 'Scans' : 'Project data'}</span>
+            <span className="border-b-2 border-indigo-600 px-3 py-3 text-sm font-medium text-indigo-600">{dataset.kind === 'scan' ? 'Scans' : dataset.kind === 'waveform' ? 'Waveforms' : 'Project data'}</span>
           ) : TABS.map(({ id, label }) => (
             <button
               key={id}
@@ -81,6 +82,7 @@ function App() {
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {dataset.kind === 'project' && <ProjectPanel key={loadId} />}
         {dataset.kind === 'scan' && <ScanPanel key={loadId} />}
+        {dataset.kind === 'waveform' && <WaveformPanel key={loadId} />}
         {!dataset.kind && tab === 'summary' && <SummaryPanel datasetLoaded={dataset.loaded} />}
         {!dataset.kind && tab === 'search' && <SearchPanel datasetLoaded={dataset.loaded} />}
         {!dataset.kind && tab === 'experiments' &&

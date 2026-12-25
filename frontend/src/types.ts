@@ -6,7 +6,7 @@ export interface AuthCheckResponse {
 }
 
 export interface LoadDatasetResponse {
-  kind?: 'project' | 'scan'
+  kind?: 'project' | 'scan' | 'waveform'
   dataset?: string
   count: number
   skipped: number
@@ -230,4 +230,54 @@ export interface ScanDetail {
   rows: Record<string, number>[]
   metadata: string
   statistics: { column: string; minimum: number | null; maximum: number | null; distinct_values: number }[]
+}
+
+export interface WaveformEntry {
+  id: string
+  path: string
+  bytes: number
+  sha256: string
+  group: string
+  family: string
+  format: string
+  rows: number
+  columns: string[]
+  numeric_columns: string[]
+  suggested_x: string | null
+  suggested_y: string | null
+  axis_labels: Record<string, string>
+  warnings: string[]
+  preview_points: number
+  trace?: Record<string, unknown>
+  original_header?: string
+  references?: { path: string; provided: boolean }[]
+}
+
+export interface WaveformManifest {
+  label: string
+  notes: string
+  total_bytes: number
+  total_rows: number
+  files: WaveformEntry[]
+}
+
+export interface WaveformDetail {
+  entry: WaveformEntry
+  offset: number
+  rows: (string | number | null)[][]
+}
+
+export interface WaveformPlot extends PlotEntry {
+  source_points: number
+  display_points: number
+  start: number
+  stop: number
+}
+
+export interface SourceChunk {
+  data: string
+  offset: number
+  next_offset: number
+  total_bytes: number
+  sha256: string
 }
