@@ -106,7 +106,7 @@ def read_experiment_file(filename: str, file_obj: BinaryIO) -> Experiment:
     dataframe = dataframe.apply(pd.to_numeric, errors="raise")
 
     field_column = _find_column_by_prefixes(dataframe.columns, FIELD_PREFIXES)
-    temperature_column = _find_column_by_prefixes(
+    temperature_column = _find_optional_column_by_prefixes(
         dataframe.columns,
         TEMPERATURE_PREFIXES,
     )
@@ -123,8 +123,8 @@ def read_experiment_file(filename: str, file_obj: BinaryIO) -> Experiment:
         number_of_columns=len(dataframe.columns),
         min_magnetic_field=_series_min(dataframe[field_column]),
         max_magnetic_field=_series_max(dataframe[field_column]),
-        min_temperature=_series_min(dataframe[temperature_column]),
-        max_temperature=_series_max(dataframe[temperature_column]),
+        min_temperature=_series_min(dataframe[temperature_column]) if temperature_column else None,
+        max_temperature=_series_max(dataframe[temperature_column]) if temperature_column else None,
         min_angle=_series_min(dataframe[angle_column]) if angle_column else None,
         max_angle=_series_max(dataframe[angle_column]) if angle_column else None,
         metadata=metadata,
@@ -257,7 +257,7 @@ def _is_column_header(line: str) -> bool:
 
     return all(
         _find_optional_column_by_prefixes(columns, prefixes) is not None
-        for prefixes in (FIELD_PREFIXES, TIMESTAMP_PREFIXES)
+        for prefixes in (FIELD_PREFIXES,)
     )
 
 

@@ -34,6 +34,7 @@ export interface AutoAnalyzeStructure {
 }
 
 export interface ExperimentGuide {
+  metadata?: Record<string, string>
   standard_plot_columns: StandardPlotColumns
   auto_analyze_structure: AutoAnalyzeStructure
   preview_columns: string[]

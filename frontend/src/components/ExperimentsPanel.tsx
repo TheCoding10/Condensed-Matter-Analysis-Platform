@@ -126,6 +126,17 @@ function GuideView({ filename }: { filename: string }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {guide.metadata?.source_file && (
+        <Card>
+          <SectionTitle>Measurement provenance</SectionTitle>
+          <p className="mt-2 text-sm">Source: {guide.metadata.source_file}</p>
+          {guide.metadata.nominal_temperature_k && (
+            <p className="text-sm">Nominal temperature: {guide.metadata.nominal_temperature_k} K (saved graph label; no measured temperature channel)</p>
+          )}
+          <p className="mt-2 text-sm">{guide.metadata.processing}</p>
+          <p className="mt-2 text-sm">{guide.metadata.cautions}</p>
+        </Card>
+      )}
       <Card>
         <SectionTitle>Detected columns</SectionTitle>
         <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">

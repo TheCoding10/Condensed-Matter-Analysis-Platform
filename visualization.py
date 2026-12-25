@@ -29,8 +29,8 @@ class ExperimentColumns:
     """Detected semantic columns for one experiment DataFrame."""
 
     magnetic_field: str
-    timestamp: str
-    temperature: str
+    timestamp: str | None
+    temperature: str | None
     angle: str | None
     counter: str | None
     primary_measurement: str | None
@@ -41,7 +41,7 @@ class ExperimentColumns:
 class StandardPlotSpec:
     """Coordinates, title, and stable filename for one diagnostic plot."""
 
-    x_column: str
+    x_column: str | None
     y_column: str | None
     title: str
     filename_suffix: str
@@ -59,11 +59,11 @@ def standard_plot_specs(experiment: Experiment) -> tuple[StandardPlotSpec, ...]:
             "field_vs_counter",
         ),
         StandardPlotSpec(
-            columns.temperature, columns.magnetic_field,
+            columns.temperature, columns.magnetic_field if columns.temperature else None,
             "Magnetic Field vs Temperature", "field_vs_temperature",
         ),
         StandardPlotSpec(
-            columns.timestamp, columns.magnetic_field,
+            columns.timestamp, columns.magnetic_field if columns.timestamp else None,
             "Magnetic Field vs Time", "timestamp_vs_field",
         ),
     )
@@ -74,11 +74,10 @@ def detect_columns(experiment: Experiment) -> ExperimentColumns:
 
     columns = tuple(str(column) for column in experiment.dataframe.columns)
     magnetic_field = _find_prefixed_column(columns, "Field_")
-    timestamp = _find_prefixed_column(columns, "Timestamp_")
-    temperature = _find_prefixed_column_by_options(
-        columns,
-        ("RuO_T_", "Cx_T_", "Cernox_T_", "SmpCrnx_T_", "DR_Temp_", "DR_temp_", "Cernox_"),
-    )
+    timestamp = _find_optional_prefixed_column(columns, "Timestamp_")
+    temperature = next((column for column in columns if column.startswith(
+        ("RuO_T_", "Cx_T_", "Cernox_T_", "SmpCrnx_T_", "DR_Temp_", "DR_temp_", "Cernox_")
+    )), None)
     angle = _find_optional_prefixed_column(columns, "Angle_")
     counter = _find_optional_prefixed_column(columns, "Counter_")
 
@@ -294,6 +293,8 @@ def _plot_experiment_columns(
     show: bool,
     save: bool,
 ) -> Path | None:
+    if x_column is None or y_column is None:
+        return None
     figure, _axis = make_line_plot(
         experiment,
         x_column=x_column,
@@ -350,7 +351,9 @@ def _choose_primary_measurement(measurements: tuple[str, ...]) -> str | None:
 
 
 def _experiment_label(experiment: Experiment) -> str:
-    return Path(experiment.filename).name
+    label = Path(experiment.filename).name
+    nominal = getattr(experiment, "metadata", {}).get("nominal_temperature_k")
+    return f"{label} (nominal {nominal} K)" if nominal else label
 
 
 def _safe_stem(experiment: Experiment) -> str:

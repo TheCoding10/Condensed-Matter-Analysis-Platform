@@ -75,6 +75,11 @@ DATASET_ALIASES: dict[str, dict[str, str]] = {
         "path": f"{DATA_ROOT}/Tallahassee2022June",
         "remote_prefix": "Tallahassee2022June",
     },
+    "etnh4brooks": {
+        "label": "ET-NH4Hg — Brooks",
+        "path": f"{DATA_ROOT}/ET-NH4HgFromBrooks/platform_data",
+        "remote_prefix": "ET-NH4HgFromBrooks/platform_data",
+    },
 }
 
 # When set (the hosted deployment), every API call and plot image must carry
@@ -297,6 +302,7 @@ def experiment_guide(filename: str, request: Request):
     analysis = analyzer.analyze()
     preview = experiment.dataframe.head(20)
     return {
+        "metadata": experiment.metadata,
         "standard_plot_columns": {
             "magnetic_field": columns.magnetic_field,
             "timestamp": columns.timestamp,
