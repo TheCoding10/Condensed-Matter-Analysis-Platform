@@ -105,7 +105,7 @@ function TcSection({ bundle }: { bundle: IgorManifest }) {
           </select>
         </div>
         <p className="text-xs text-slate-500">Sample names are shown only where the file name says them. "Used in" lists Igor files whose history loads this exact file.</p>
-        <Table columns={['', 'Day', 'File', 'Sample', 'Rows', 'Temperature (K)', 'Trend', 'Used in']}>
+        <Table columns={['', 'Day', 'File', 'Sample', 'Rows', 'Temperature (K)', 'Path', 'Used in']}>
           {files.map((t) => (
             <tr key={t.id} className={chosen.includes(t.id) ? 'bg-indigo-50 dark:bg-indigo-950/40' : ''}>
               <td className="px-3 py-2"><input type="checkbox" aria-label={`Select ${t.name}`} checked={chosen.includes(t.id)} onChange={() => toggle(t.id)} /></td>

@@ -27,10 +27,15 @@ Freq 2 Volt 1 Volt 2` three times across the line; data rows have 9 values.
 The original files are stored byte for byte. Plot any channel against Temp_K
 or time.
 
-- Freq 1 and Freq 2 are TDO frequency counts in Hz. The group's Igor graphs
-  show them with prescale 10⁻⁶ labelled MHz, and so does the platform.
+- The logger files state no units. Freq 1 and Freq 2 are TDO frequency
+  readings (about 0.8 million to 126 million as recorded). The group's Igor
+  graphs divide them by 10⁶ and label the axis MHz; the platform does the
+  same and says so on the axis.
 - The Igor analyses name Freq 1 the red TDO coil and Freq 2 the blue coil.
-- Therm_R is the thermometer resistance; Igor calls it "Resistance".
+- Therm_R is the thermometer reading. The group's Igor waves name it
+  Resistance6a6b etc., but no unit is stated, so it is shown as recorded.
+- "Path" describes how temperature moved, e.g. "Cooled, then warmed"
+  (moves under 0.5 K are ignored). Most UpDown and SlowCool files do both.
 - Volt 1 and Volt 2 have no stated meaning or unit, so they are shown as
   recorded.
 - Samples (6a/6b, 6C/6D, #1/#3) are shown only where the file name says them.

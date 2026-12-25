@@ -93,6 +93,26 @@ def iter_sources(root: Path):
 
 # ---------------------------------------------------------------- Tc sweeps
 
+def sweep_direction(temperature: np.ndarray, step: float = 0.5) -> str:
+    """Describe the path, e.g. 'cooled, then warmed': moves under `step` K are ignored."""
+    if len(temperature) < 2:
+        return "single reading"
+    legs, anchor = [], float(temperature[0])
+    for value in temperature[1:]:
+        if abs(value - anchor) >= step:
+            leg = "warmed" if value > anchor else "cooled"
+            if not legs or legs[-1] != leg:
+                legs.append(leg)
+            anchor = float(value)
+        elif legs and ((legs[-1] == "warmed" and value > anchor) or (legs[-1] == "cooled" and value < anchor)):
+            anchor = float(value)
+    if not legs:
+        return f"steady (within {step} K)"
+    if len(legs) > 3:
+        return f"{legs[0].capitalize()} first; {len(legs)} alternating cooling/warming legs"
+    return ", then ".join(legs).capitalize()
+
+
 def parse_tc(raw: bytes) -> dict:
     lines = raw.decode("ascii").splitlines()
     header = lines[0].split("\t")
@@ -107,13 +127,12 @@ def parse_tc(raw: bytes) -> dict:
         raise ValueError(f"row widths {widths}")
     values = np.array([[float(v) for v in row[: len(TC_HEADER)]] for row in rows])
     temperature = values[:, 4]
-    trend = float(np.polyfit(np.arange(len(temperature)), temperature, 1)[0]) if len(temperature) > 2 else 0.0
     return {
         "columns": TC_HEADER,
         "header_repeats": header.count("Points"),
         "rows": len(rows),
         "temperature_range": [float(temperature.min()), float(temperature.max())] if len(rows) else None,
-        "direction": "warming" if trend > 0 else "cooling" if trend < 0 else "steady",
+        "direction": sweep_direction(temperature),
         "start_unix": float(values[0, 1]) if len(rows) else None,
         "header_note": "The source header starts with a stray '`' before 'Points'." if stray else None,
     }
@@ -424,10 +443,11 @@ def main() -> None:
 
     manifest = {"schema_version": 1, "label": "β-Ga Igor analysis", "tc": tc, "igor": igor,
                 "figures": figures, "excluded": excluded, "problems": problems,
-                "tc_notes": ("Freq 1 / Freq 2 are TDO counters in Hz: the group's Igor graphs plot them with "
-                             "prescale 10^-6 labelled MHz. Its analyses name Freq 1 the red TDO coil and Freq 2 "
-                             "the blue one. Therm_R is the thermometer resistance (the Igor files call it "
-                             "'Resistance'). Volt 1 / Volt 2 have no stated meaning or unit.")}
+                "tc_notes": ("The logger files state no units. Freq 1 / Freq 2 are TDO frequency readings; the "
+                             "group's Igor graphs divide them by 10^6 and label the axis MHz, and the plots here "
+                             "do the same. Its analyses name Freq 1 the red TDO coil and Freq 2 the blue one. "
+                             "Therm_R is the thermometer reading (the group's Igor waves name it Resistance6a6b etc.; no unit stated). "
+                             "Volt 1 / Volt 2 have no stated meaning or unit.")}
     (out / "manifest.json").write_text(json.dumps(finite(manifest), indent=1, allow_nan=False))
     print(f"Tc files: {len(tc)}, Igor files: {len(igor)}, figures: {len(figures)}, excluded: {len(excluded)}")
     for problem in problems:

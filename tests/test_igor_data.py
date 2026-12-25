@@ -72,7 +72,10 @@ class ParsingTests(unittest.TestCase):
         info = import_igor_bundle.parse_tc(tc_text([10, 9, 8, 7, 6], stray=True))
         self.assertEqual(info["rows"], 5)
         self.assertEqual(info["header_repeats"], 3)
-        self.assertEqual(info["direction"], "cooling")
+        self.assertEqual(info["direction"], "Cooled")
+        updown = np.concatenate([np.linspace(11, 4.8, 30), np.linspace(4.8, 11, 30)])
+        self.assertEqual(import_igor_bundle.sweep_direction(updown), "Cooled, then warmed")
+        self.assertEqual(import_igor_bundle.sweep_direction(np.array([5.0, 5.2, 5.1])), "steady (within 0.5 K)")
         self.assertEqual(info["temperature_range"], [6.0, 10.0])
         self.assertIn("stray", info["header_note"])
         with self.assertRaises(ValueError):
@@ -112,7 +115,7 @@ def write_bundle(root: Path):
         (root / "igor" / "demo" / name).write_text("LoadWave/J \"Mac:241104:AhadAmbient.001\"\r")
     manifest = {"schema_version": 1, "label": "Demo", "tc_notes": "", "problems": [], "excluded": [], "figures": [],
                 "tc": [{"id": "t1", "source": "241104/AhadAmbient.001", "name": "AhadAmbient.001", "date_folder": "241104",
-                        "sample_hint": None, "rows": 50, "temperature_range": [4, 10], "direction": "cooling",
+                        "sample_hint": None, "rows": 50, "temperature_range": [4, 10], "direction": "Cooled",
                         "header_note": None, "loaded_by": []}],
                 "igor": [{"id": "demo", "source": "demo.pxp", "bytes": 1, "waves": 4, "stored_waves": 4, "graphs": 1, "plottable_graphs": 1}]}
     (root / "manifest.json").write_text(json.dumps(manifest))
