@@ -10,7 +10,10 @@ export function ProjectPanel() {
   useEffect(() => {
     let active = true
     api.project().then((data) => {
-      if (active) { setBundle(data); setSelected(data.workbooks[0]?.id ?? '') }
+      if (active) {
+        setBundle(data)
+        setSelected((data.workbooks.find((entry) => entry.charts.length > 0) ?? data.workbooks[0])?.id ?? '')
+      }
     }).catch((err: Error) => { if (active) setError(err.message) })
     return () => { active = false }
   }, [])
@@ -22,10 +25,21 @@ export function ProjectPanel() {
       <Card>
         <SectionTitle>{bundle.label}</SectionTitle>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{bundle.notes}</p>
+        <div className="mt-4 rounded-lg border border-indigo-200 p-3 dark:border-indigo-900">
+          <h3 className="font-medium">Available plots ({bundle.workbooks.reduce((total, entry) => total + entry.charts.length, 0)})</h3>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Choose a plot below to open its workbook. Calibration calculations, inventory and layout tables may have no source plots.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {bundle.workbooks.flatMap((entry) => entry.charts.map((chart) => (
+              <Button key={`${entry.id}-${chart.id}`} variant="secondary" onClick={() => setSelected(entry.id)}>
+                {entry.source} · {chart.title}
+              </Button>
+            )))}
+          </div>
+        </div>
         <label className="mt-4 flex flex-col gap-2 text-sm">
           Workbook
           <select value={selected} onChange={(event) => setSelected(event.target.value)} className="rounded-lg border border-slate-300 bg-white p-2 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-            {bundle.workbooks.map((entry) => <option key={entry.id} value={entry.id}>{entry.source} — {entry.category}</option>)}
+            {bundle.workbooks.map((entry) => <option key={entry.id} value={entry.id}>{entry.source} — {entry.charts.length} plots · {entry.category}</option>)}
           </select>
         </label>
       </Card>
@@ -137,7 +151,7 @@ function ChartView({ workbookId, chart }: { workbookId: string; chart: ProjectCh
     <Card>
       <SectionTitle>{chart.title}</SectionTitle>
       <p className="my-2 text-sm">X: {chart.x_label} · Y: {chart.y_label}</p>
-      {error ? <ErrorBanner message={error} /> : url ? <img src={url} alt={`${chart.title}: ${chart.y_label} versus ${chart.x_label}`} className="w-full rounded bg-white" /> : <Spinner label="Rendering source chart…" />}
+      {error ? <ErrorBanner message={error} /> : url ? <img src={url} alt={`${chart.title}: ${chart.y_label} versus ${chart.x_label}`} onError={() => setError('The plot image could not be displayed. Reload the dataset to retry.')} className="w-full rounded bg-white" /> : <Spinner label="Rendering source chart…" />}
       <p className="mt-2 text-xs text-slate-500">{chart.notes}</p>
       <details className="mt-2 text-xs"><summary className="cursor-pointer">Source series</summary>
         {chart.series.map((series) => <p key={`${series.x_reference}-${series.y_reference}`} className="mt-1 break-all">{series.label}: X = {series.x_reference}; Y = {series.y_reference}</p>)}
