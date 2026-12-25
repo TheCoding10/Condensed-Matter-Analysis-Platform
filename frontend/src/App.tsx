@@ -6,15 +6,16 @@ import { ExperimentsPanel } from './components/ExperimentsPanel'
 import { ProjectPanel } from './components/ProjectPanel'
 import { ScanPanel } from './components/ScanPanel'
 import { WaveformPanel } from './components/WaveformPanel'
+import { RunPanel } from './components/RunPanel'
 
-type Tab = 'summary' | 'search' | 'experiments'
+type Tab = 'summary' | 'search' | 'experiments' | 'run'
 
 interface DatasetState {
   loaded: boolean
   count: number
   skipped: number
   filenames: string[]
-  kind?: 'project' | 'scan' | 'waveform'
+  kind?: 'project' | 'scan' | 'waveform' | 'run'
 }
 
 const initialDataset: DatasetState = { loaded: false, count: 0, skipped: 0, filenames: [] }
@@ -54,6 +55,7 @@ function App() {
                 filenames: result.filenames,
                 kind: result.kind,
               })
+              setTab(result.kind === 'run' ? 'run' : 'summary')
             }}
           />
         </div>
@@ -61,9 +63,9 @@ function App() {
 
       <nav className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-6xl gap-1 px-4 sm:px-6">
-          {dataset.kind ? (
+          {dataset.kind && dataset.kind !== 'run' ? (
             <span className="border-b-2 border-indigo-600 px-3 py-3 text-sm font-medium text-indigo-600">{dataset.kind === 'scan' ? 'Scans' : dataset.kind === 'waveform' ? 'Waveforms' : 'Project data'}</span>
-          ) : TABS.map(({ id, label }) => (
+          ) : [...(dataset.kind === 'run' ? [{ id: 'run' as Tab, label: 'Run log & overlays' }] : []), ...TABS].map(({ id, label }) => (
             <button
               key={id}
               onClick={() => setTab(id)}
@@ -83,9 +85,10 @@ function App() {
         {dataset.kind === 'project' && <ProjectPanel key={loadId} />}
         {dataset.kind === 'scan' && <ScanPanel key={loadId} />}
         {dataset.kind === 'waveform' && <WaveformPanel key={loadId} />}
-        {!dataset.kind && tab === 'summary' && <SummaryPanel datasetLoaded={dataset.loaded} />}
-        {!dataset.kind && tab === 'search' && <SearchPanel datasetLoaded={dataset.loaded} />}
-        {!dataset.kind && tab === 'experiments' &&
+        {dataset.kind === 'run' && tab === 'run' && <RunPanel key={loadId} />}
+        {(!dataset.kind || dataset.kind === 'run') && tab === 'summary' && <SummaryPanel datasetLoaded={dataset.loaded} />}
+        {(!dataset.kind || dataset.kind === 'run') && tab === 'search' && <SearchPanel datasetLoaded={dataset.loaded} />}
+        {(!dataset.kind || dataset.kind === 'run') && tab === 'experiments' &&
           (dataset.loaded ? (
             <ExperimentsPanel filenames={dataset.filenames} />
           ) : (

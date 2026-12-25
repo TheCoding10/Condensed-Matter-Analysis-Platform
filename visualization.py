@@ -94,7 +94,7 @@ def detect_columns(experiment: Experiment) -> ExperimentColumns:
             "RuO_T_", "Cx_T_", "Cernox_", "SmpCrnx_", "DR_Temp_", "DR_temp_", "Steps_",
         ))
     )
-    primary_measurement = counter or _choose_primary_measurement(measurements)
+    primary_measurement = counter or _choose_primary_measurement(measurements, experiment.dataframe)
 
     return ExperimentColumns(
         magnetic_field=magnetic_field,
@@ -342,10 +342,17 @@ def _find_optional_prefixed_column(columns: Iterable[str], prefix: str) -> str |
     return None
 
 
-def _choose_primary_measurement(measurements: tuple[str, ...]) -> str | None:
-    for prefix in ("Counter_", "FQ1_", "FQ2_"):
+def _choose_primary_measurement(measurements: tuple[str, ...], dataframe=None) -> str | None:
+    def has_readings(column: str) -> bool:
+        # A counter that never locked records only zeros or overflow markers.
+        if dataframe is None:
+            return True
+        values = dataframe[column]
+        return bool(((values != 0) & (values.abs() < 1e20)).any())
+
+    for prefix in ("Counter_", "FQ1_", "FQ2_", "Lockin"):
         for column in measurements:
-            if column.startswith(prefix):
+            if column.startswith(prefix) and not column.startswith(("FQ1_avg", "FQ2_avg")) and has_readings(column):
                 return column
     return measurements[0] if measurements else None
 

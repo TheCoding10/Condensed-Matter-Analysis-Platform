@@ -6,7 +6,7 @@ export interface AuthCheckResponse {
 }
 
 export interface LoadDatasetResponse {
-  kind?: 'project' | 'scan' | 'waveform'
+  kind?: 'project' | 'scan' | 'waveform' | 'run'
   dataset?: string
   count: number
   skipped: number
@@ -280,4 +280,53 @@ export interface SourceChunk {
   next_offset: number
   total_bytes: number
   sha256: string
+}
+
+export interface RunLogEntry {
+  log_filename: string
+  start: string | null
+  duration: string | null
+  sample: string | null
+  field_min: number | null
+  field_max: number | null
+  steps_min: number | null
+  steps_max: number | null
+  temperature: number | null
+}
+
+export interface RunFile {
+  number: string
+  filename: string
+  source_path: string
+  day: number | null
+  rows: number
+  empty: boolean
+  columns: string[]
+  sha256: string
+  log: RunLogEntry | null
+  notes: number[]
+  legend_angles: Record<string, number> | null
+}
+
+export interface RunBundle {
+  label: string
+  files: RunFile[]
+  notes: { day: number | null; text: string; files: string[] }[]
+  tables: { source: string; sheet: string; columns: string[]; rows: (string | number | null)[][]; sha256: string }[]
+  references: { name: string; bytes: number; sha256: string; description: string }[]
+  legend_sources: string[]
+  problems: string[]
+}
+
+export interface RunOverlay extends PlotEntry {
+  skipped: { file: string; reason: string }[]
+  peaks: {
+    file: string
+    label: string
+    dominant_frequency_tesla: number | null
+    detected: boolean
+    field_window: [number, number]
+    resolution_tesla: number
+    sweep_direction: string
+  }[]
 }

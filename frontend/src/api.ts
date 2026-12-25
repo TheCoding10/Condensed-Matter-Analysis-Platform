@@ -8,6 +8,8 @@ import type {
   ExportResponse,
   LoadDatasetResponse,
   ProjectBundle,
+  RunBundle,
+  RunOverlay,
   PlotEntry,
   ScanDetail,
   ScanManifest,
@@ -99,6 +101,10 @@ export function toPlotUrl(url: string | null): string | null {
 }
 
 export const api = {
+  run: () => request<RunBundle>('/api/run'),
+  runOverlay: (params: Record<string, string>) =>
+    request<RunOverlay>(`/api/run/overlay?${new URLSearchParams(params).toString()}`),
+  runTablePlot: (index: number) => request<PlotEntry>(`/api/run/tables/${index}/plot`),
   waveforms: () => request<WaveformManifest>('/api/waveforms'),
   waveform: (id: string, offset = 0) => request<WaveformDetail>(`/api/waveforms/${encodeURIComponent(id)}?offset=${offset}&limit=100`),
   waveformPlot: (id: string, x: string, y: string, start: number, stop: number) => request<WaveformPlot>(`/api/waveforms/${encodeURIComponent(id)}/plot?${new URLSearchParams({ x, y, start: String(start), stop: String(stop) }).toString()}`),

@@ -88,6 +88,10 @@ RESISTANCE_TOKENS = ("r",)
 # "Frequency") in pulsed-field runs.
 RESPONSE_TOKENS = ("counter", "frequency", "freq")
 RESPONSE_TOKEN_PATTERN = re.compile(r"^fq\d*$")
+# Transport runs (e.g. MagLab Sept 2026) record a lock-in voltage per sample
+# (Lockin_V, LockinA_V, LockinRG5_V, ...). These are the measured signal of
+# a transport sample, so they are plotted alongside any frequency signal.
+TRANSPORT_LOCKIN_PATTERN = re.compile(r"^Lockin[A-Za-z0-9]*_V(_\d+)?$")
 
 # Minimum robust (1st-99th percentile) range for a control parameter to
 # count as swept. Temperature uses a relative range instead.
@@ -227,6 +231,10 @@ class DatasetAnalyzer:
         # signal is plotted whenever it moves at all; the relative-variation
         # constant test only applies to other columns.
         measurements = [column for column in responses if self.dataframe[column].nunique() > 1]
+        lockins = [c for c in others if TRANSPORT_LOCKIN_PATTERN.match(str(c))
+                   and not self._is_constant(self.dataframe[c].dropna())]
+        measurements += lockins
+        others = [c for c in others if c not in lockins]
         for column in others:
             if self._is_constant(self.dataframe[column].dropna()):
                 constant_parameters.append(self._describe_constant(column))

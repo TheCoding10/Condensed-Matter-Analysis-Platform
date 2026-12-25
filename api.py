@@ -26,6 +26,7 @@ if ON_VERCEL:
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -36,6 +37,7 @@ from pydantic import BaseModel
 import main as cli
 import remote_data
 import project_data
+import run_data
 import scan_data
 import waveform_data
 from dataset_analyzer import DatasetAnalyzer
@@ -100,6 +102,14 @@ DATASET_ALIASES: dict[str, dict[str, str]] = {
         "path": f"{DATA_ROOT}/Pulse_Waveforms",
         "remote_prefix": "Pulse_Waveforms",
         "kind": "waveform",
+    },
+    "maglab2026": {
+        "label": "MagLab September 2026",
+        "path": f"{DATA_ROOT}/Maglab_September2026",
+        # Hosted: the Day folders' files sit flat under data/ (names are unique).
+        "remote_prefix": "Maglab_September2026/data",
+        "run_log_remote": "Maglab_September2026/platform_data/run_log.json",
+        "kind": "run",
     },
 }
 
@@ -320,7 +330,8 @@ def load_dataset(request: LoadDatasetRequest):
         key = (request.path or "nhmfl2020").strip().lower()
         filenames = [Path(path).name for path in remote_data.list_files(_remote_prefix(key))]
         _state["current"] = key
-        return {"dataset": key, "count": len(filenames), "skipped": 0, "filenames": filenames}
+        return {"dataset": key, "count": len(filenames), "skipped": 0, "filenames": filenames,
+                **({"kind": "run"} if DATASET_ALIASES.get(key, {}).get("kind") == "run" else {})}
 
     key = request.path or str(cli.resolve_dataset_path(None))
     _datasets.pop(key, None)  # an explicit load always re-reads the files
@@ -332,6 +343,7 @@ def load_dataset(request: LoadDatasetRequest):
         "count": len(load_result.experiments),
         "skipped": load_result.skipped_count,
         "filenames": [Path(e.filename).name for e in load_result.experiments],
+        **({"kind": "run"} if DATASET_ALIASES.get(key.strip().lower(), {}).get("kind") == "run" else {}),
     }
 
 
@@ -496,6 +508,118 @@ def waveform_source_chunk(entry_id: str, request: Request, offset: int = Query(0
         raise HTTPException(status_code=502, detail="Incomplete source byte range.")
     return {"data": base64.b64encode(raw).decode("ascii"), "offset": offset, "next_offset": end,
             "total_bytes": entry["bytes"], "sha256": entry["sha256"]}
+
+
+def _run_bundle(request: Request) -> tuple[str, dict]:
+    key = _dataset_key(request).strip().lower()
+    alias = DATASET_ALIASES.get(key)
+    if alias is None or alias.get("kind") != "run":
+        raise HTTPException(status_code=400, detail="Load a dataset with a run log first.")
+    try:
+        return key, run_data.load_bundle(alias["path"], alias["run_log_remote"])
+    except (FileNotFoundError, ValueError) as error:
+        raise HTTPException(status_code=400, detail=f"Run log unavailable: {error}")
+
+
+@app.get("/api/run")
+def run_log(request: Request):
+    return _run_bundle(request)[1]
+
+
+@app.get("/api/run/overlay")
+def run_overlay(
+    request: Request,
+    files: str,
+    channel: str,
+    x: str = "Field",
+    offset: float = 0.0,
+    label_by: str = "file",
+    fft: bool = False,
+    min_field: Optional[float] = Query(None, ge=0),
+    max_field: Optional[float] = Query(None, gt=0),
+    max_frequency: Optional[float] = Query(None, gt=0),
+):
+    _key, bundle = _run_bundle(request)
+    if x not in run_data.X_AXES:
+        raise HTTPException(status_code=400, detail=f"x must be one of {', '.join(run_data.X_AXES)}.")
+    if run_data.channel_kind(channel) is None:
+        raise HTTPException(status_code=400, detail=f"Unsupported channel '{channel}'.")
+    if fft and x != "Field":
+        raise HTTPException(status_code=400, detail="FFTs need magnetic field on the x-axis.")
+    entries = {entry["number"]: entry for entry in bundle["files"]}
+    numbers = [n.strip() for n in files.split(",") if n.strip()]
+    if not numbers or len(numbers) > run_data.MAX_OVERLAY_FILES:
+        raise HTTPException(status_code=400, detail=f"Choose 1–{run_data.MAX_OVERLAY_FILES} files.")
+    traces, oscillations, skipped, peaks = [], [], [], []
+    for number in numbers:
+        entry = entries.get(number)
+        if entry is None:
+            raise HTTPException(status_code=404, detail=f"File {number} is not in the run log.")
+        if entry.get("empty"):
+            skipped.append({"file": number, "reason": "File is empty."})
+            continue
+        frame = _find_experiment(request, entry["filename"]).dataframe
+        label = run_data.file_label(entry, number, channel, label_by)
+        x_values, y_values = run_data.series(frame, x), run_data.series(frame, channel)
+        if x_values is None or y_values is None:
+            missing = channel if y_values is None else x
+            skipped.append({"file": number, "reason": f"No {missing} column in this file's layout."})
+            continue
+        if not np.isfinite(y_values).any():
+            skipped.append({"file": number, "reason": f"{channel} has no valid readings (all zero or overflow)."})
+            continue
+        if fft:
+            result = run_data.oscillation(frame, channel, min_field, max_field)
+            if result is None:
+                skipped.append({"file": number, "reason": "Too few points in the field window for an FFT."})
+                continue
+            oscillations.append((label, result))
+            peaks.append({
+                "file": number, "label": label,
+                "dominant_frequency_tesla": result.dominant_frequency_tesla,
+                "detected": result.detected,
+                "field_window": list(result.field_window),
+                # Peaks closer than this (1 / span of 1/B) cannot be told apart.
+                "resolution_tesla": 1.0 / (1.0 / result.field_window[0] - 1.0 / result.field_window[1]),
+                "sweep_direction": result.sweep_direction,
+            })
+        else:
+            traces.append((label, x_values, y_values))
+    if not traces and not oscillations:
+        raise HTTPException(status_code=400, detail="None of the chosen files can be plotted: "
+                            + "; ".join(f"{s['file']}: {s['reason']}" for s in skipped))
+    title = f"{channel}: " + (f"FFT of {len(oscillations)} field sweeps" if fft else f"{len(traces)} file(s)")
+    figure = (run_data.fft_figure(oscillations, channel=channel, title=title, max_frequency=max_frequency) if fft
+              else run_data.overlay_figure(traces, x_name=x, channel=channel, offset=offset, title=title))
+    try:
+        path = cli.PLOTS_DIR / f"run_overlay_{secrets.token_hex(6)}.png"
+        save_figure(figure, path)
+    finally:
+        plt.close(figure)
+    return {"url": _plot_url(path), "skipped": skipped, "peaks": peaks}
+
+
+@app.get("/api/run/tables/{index}/plot")
+def run_table_plot(index: int, request: Request):
+    _key, bundle = _run_bundle(request)
+    if not 0 <= index < len(bundle["tables"]):
+        raise HTTPException(status_code=404, detail="Table not found.")
+    table = bundle["tables"][index]
+    if len(table["columns"]) != 2:
+        raise HTTPException(status_code=400, detail="Only two-column tables are plotted.")
+    x_name, y_name = table["columns"]
+    x_values = np.array([np.nan if r[0] is None else r[0] for r in table["rows"]], dtype=float)
+    y_values = np.array([np.nan if r[1] is None else r[1] for r in table["rows"]], dtype=float)
+    figure, axis = plt.subplots(figsize=(7, 4.5), constrained_layout=True)
+    axis.plot(x_values, y_values, marker="o", markersize=3, linewidth=0.8)
+    axis.set(xlabel=f"{x_name} (unit not given)", ylabel=f"{y_name} (unit not given)", title=table["source"])
+    axis.grid(alpha=0.25)
+    try:
+        path = cli.PLOTS_DIR / f"run_table_{index}_{secrets.token_hex(4)}.png"
+        save_figure(figure, path)
+    finally:
+        plt.close(figure)
+    return {"title": table["source"], "url": _plot_url(path)}
 
 
 @app.get("/api/experiments/{filename}/guide")
