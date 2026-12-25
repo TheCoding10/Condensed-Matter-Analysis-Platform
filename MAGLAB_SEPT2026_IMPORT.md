@@ -39,7 +39,10 @@ unique, so the Day folders are not needed) and the bundle at
   lock-in columns. They are not mapped to RG1/RG2.
 - **TDO counters** `FQ1`, `FQ2` are plotted as recorded. Zero (no lock) and
   overflow markers become gaps. `FQ1_avg`/`FQ2_avg` hold the constant
-  4.53e21 marker throughout, so they are not offered.
+  4.53e21 marker throughout, so they are not offered. FQ1 values of
+  ~0.2–15 MHz that fall to about zero and rise again (e.g. near 2.4 T in
+  files 089 and 092) look like a mixed-down TDO frequency. The mixer
+  reference is not recorded, so the trace is not "unfolded".
 - **Overlays** follow the group's stacked figures: one curve per file, an
   optional offset between curves with the first file drawn on top, and a
   legend by file, angle, steps or logged temperature. The three
