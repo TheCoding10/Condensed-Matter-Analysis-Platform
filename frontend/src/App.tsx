@@ -36,7 +36,7 @@ function App() {
       <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 sm:px-6">
           <div className="flex flex-col gap-1">
-            <h1 className="text-xl font-semibold">NHMFL Condensed Matter Analysis Platform</h1>
+            <h1 className="text-xl font-semibold">Agosta Lab Data Platform</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {dataset.loaded
                 ? `${dataset.count} ${dataset.kind === 'project' ? 'workbooks' : dataset.kind === 'scan' ? 'scans' : dataset.kind === 'waveform' ? 'recordings' : `experiment${dataset.count === 1 ? '' : 's'}`} loaded${
@@ -62,14 +62,14 @@ function App() {
       </header>
 
       <nav className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex max-w-6xl gap-1 px-4 sm:px-6">
+        <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-6">
           {dataset.kind && dataset.kind !== 'run' ? (
             <span className="border-b-2 border-indigo-600 px-3 py-3 text-sm font-medium text-indigo-600">{dataset.kind === 'scan' ? 'Scans' : dataset.kind === 'waveform' ? 'Waveforms' : 'Project data'}</span>
           ) : [...(dataset.kind === 'run' ? [{ id: 'run' as Tab, label: 'Run log & overlays' }] : []), ...TABS].map(({ id, label }) => (
             <button
               key={id}
               onClick={() => setTab(id)}
-              className={`border-b-2 px-3 py-3 text-sm font-medium transition-colors ${
+              className={`whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition-colors ${
                 tab === id
                   ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
                   : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'

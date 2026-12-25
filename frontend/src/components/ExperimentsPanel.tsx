@@ -26,8 +26,8 @@ export function ExperimentsPanel({ filenames }: { filenames: string[] }) {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-      <Card className="flex flex-col gap-3 lg:max-h-[70vh]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+      <Card className="flex max-h-72 flex-col gap-3 lg:max-h-[70vh]">
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}

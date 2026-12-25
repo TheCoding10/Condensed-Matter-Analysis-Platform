@@ -50,7 +50,7 @@ export function PasswordGate({ children }: PropsWithChildren) {
     <div className="mx-auto mt-24 max-w-sm px-4">
       <Card>
         <form onSubmit={submit} className="flex flex-col gap-3">
-          <h1 className="text-lg font-semibold">NHMFL Condensed Matter Analysis Platform</h1>
+          <h1 className="text-lg font-semibold">Agosta Lab Data Platform</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">Enter the password to continue.</p>
           <input
             type="password"

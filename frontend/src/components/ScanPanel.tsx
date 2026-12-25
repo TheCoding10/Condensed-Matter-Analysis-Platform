@@ -27,8 +27,8 @@ export function ScanPanel() {
         <p className="mt-2 text-sm">{manifest.scans.length} scans · {manifest.total_rows.toLocaleString()} recorded rows · {manifest.empty_scans} scans without points</p>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{manifest.notes}</p>
       </Card>
-      <div className="grid gap-5 lg:grid-cols-[240px_1fr]">
-        <Card className="flex flex-col gap-3 lg:max-h-[75vh]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <Card className="flex max-h-72 flex-col gap-3 lg:max-h-[75vh]">
           <input aria-label="Find scans" placeholder="Find scan, date or channel…" value={query} onChange={(event) => setQuery(event.target.value)} className="rounded border bg-transparent p-2 text-sm" />
           <label className="flex items-center gap-2 text-sm">Run
             <select value={run} onChange={(event) => setRun(event.target.value)} className="rounded border bg-white p-2 text-slate-900 dark:bg-slate-900 dark:text-slate-100">

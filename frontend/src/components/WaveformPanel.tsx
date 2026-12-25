@@ -27,8 +27,8 @@ export function WaveformPanel() {
         <p className="mt-2 text-sm">{catalog.files.length} recordings/logs · {(catalog.total_bytes / 1e9).toFixed(2)} GB of original files · {catalog.total_rows.toLocaleString()} samples/table rows</p>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{catalog.notes}</p>
       </Card>
-      <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
-        <Card className="flex flex-col gap-3 lg:max-h-[75vh]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
+        <Card className="flex max-h-72 flex-col gap-3 lg:max-h-[75vh]">
           <input aria-label="Find recordings" placeholder="Find folder or filename…" value={query} onChange={(event) => setQuery(event.target.value)} className="rounded border bg-transparent p-2 text-sm" />
           <label className="flex flex-col gap-1 text-xs">Recording type
             <select value={family} onChange={(event) => setFamily(event.target.value)} className="rounded border bg-white p-2 text-slate-900 dark:bg-slate-900 dark:text-slate-100">

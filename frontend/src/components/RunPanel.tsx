@@ -58,7 +58,7 @@ export function RunPanel() {
     setSelected((current) => current.includes(number) ? current.filter((n) => n !== number) : [...current, number])
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-5">
       <Card>
         <SectionTitle>{bundle.label}</SectionTitle>
         <p className="mt-2 text-sm">
@@ -81,8 +81,8 @@ export function RunPanel() {
       <Card>
         <SectionTitle>Files</SectionTitle>
         <div className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-xs">Quick selection
-            <select className={selectClass} value="" onChange={(event) => {
+          <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs">Quick selection
+            <select className={`${selectClass} w-full max-w-full truncate`} value="" onChange={(event) => {
               const preset = presets[Number(event.target.value)]
               if (preset) { setSelected(preset.files); setPreferred({ channel: preset.channel, labelBy: preset.labelBy }) }
             }}>
@@ -181,7 +181,7 @@ function OverlayCard({ bundle, selected, preferred }: { bundle: RunBundle; selec
         {selected.length > 0 ? ` ${selected.length} selected: ${selected.join(', ')}.` : ' No files selected yet.'}
       </p>
       <div className="my-3 flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs">Channel
+        <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs">Channel
           <select className={selectClass} value={activeChannel} onChange={(event) => setChannel(event.target.value)} disabled={!channels.length}>
             {!channels.length && <option value="">Select files first</option>}
             {channels.map(([c, n]) => <option key={c} value={c}>{c}{n < files.length ? ` (in ${n} of ${files.length})` : ''}</option>)}
@@ -192,8 +192,8 @@ function OverlayCard({ bundle, selected, preferred }: { bundle: RunBundle; selec
             <option value="Field">Magnetic field</option><option value="Steps">Rotator steps</option><option value="Timestamp">Time</option>
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-xs">Legend
-          <select className={selectClass} value={labelBy} onChange={(event) => setLabelBy(event.target.value)}>
+        <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs">Legend
+          <select className={`${selectClass} max-w-full`} value={labelBy} onChange={(event) => setLabelBy(event.target.value)}>
             <option value="file">File number</option><option value="angle">Angle (analysis legends), else steps</option>
             <option value="steps">Rotator steps</option><option value="temperature">Temperature (log)</option>
           </select>
