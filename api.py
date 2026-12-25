@@ -36,6 +36,7 @@ from pydantic import BaseModel
 
 import main as cli
 import remote_data
+import igor_data
 import project_data
 import run_data
 import scan_data
@@ -110,6 +111,12 @@ DATASET_ALIASES: dict[str, dict[str, str]] = {
         "remote_prefix": "Maglab_September2026/data",
         "run_log_remote": "Maglab_September2026/platform_data/run_log.json",
         "kind": "run",
+    },
+    "betaga": {
+        "label": "β-Ga Igor Analysis",
+        "path": f"{DATA_ROOT}/BetaGaIgorAnalysis/platform_data",
+        "remote_prefix": "BetaGaIgorAnalysis/platform_data",
+        "kind": "igor",
     },
 }
 
@@ -193,7 +200,7 @@ def _remote_prefix(key: str) -> str:
 
 
 def _load_dataset(key: str) -> cli.DatasetLoadResult:
-    if DATASET_ALIASES.get(key, {}).get("kind") in {"project", "scan", "waveform"}:
+    if DATASET_ALIASES.get(key, {}).get("kind") in {"project", "scan", "waveform", "igor"}:
         raise HTTPException(status_code=400, detail="Use this dataset's dedicated data view.")
     with _load_lock:
         if key not in _datasets:
@@ -318,6 +325,13 @@ def load_dataset(request: LoadDatasetRequest):
         _state["last_search_results"] = None
         return {"dataset": project_key, "kind": "scan", "count": len(manifest["scans"]),
                 "skipped": 0, "filenames": [entry["id"] for entry in manifest["scans"]]}
+    if DATASET_ALIASES.get(project_key, {}).get("kind") == "igor":
+        igor_data.manifest.cache_clear()
+        bundle = _igor_manifest(project_key)
+        _state["current"] = project_key
+        _state["last_search_results"] = None
+        return {"dataset": project_key, "kind": "igor", "count": len(bundle["igor"]),
+                "skipped": 0, "filenames": [entry["source"] for entry in bundle["igor"]]}
     if DATASET_ALIASES.get(project_key, {}).get("kind") == "project":
         project_data.load_bundle.cache_clear()
         bundle = _project_bundle(project_key)
@@ -508,6 +522,156 @@ def waveform_source_chunk(entry_id: str, request: Request, offset: int = Query(0
         raise HTTPException(status_code=502, detail="Incomplete source byte range.")
     return {"data": base64.b64encode(raw).decode("ascii"), "offset": offset, "next_offset": end,
             "total_bytes": entry["bytes"], "sha256": entry["sha256"]}
+
+
+def _igor_alias(key: str) -> dict:
+    alias = DATASET_ALIASES.get(key.strip().lower())
+    if alias is None or alias.get("kind") != "igor":
+        raise HTTPException(status_code=400, detail="Load an Igor analysis dataset first.")
+    return alias
+
+
+def _igor_manifest(key: str) -> dict:
+    alias = _igor_alias(key)
+    try:
+        return igor_data.manifest(alias["path"], alias["remote_prefix"])
+    except (FileNotFoundError, ValueError) as error:
+        raise HTTPException(status_code=400, detail=f"Igor bundle unavailable: {error}")
+
+
+def _igor_context(request: Request):
+    key = _dataset_key(request)
+    alias = _igor_alias(key)
+    return alias["path"], alias["remote_prefix"], _igor_manifest(key)
+
+
+def _igor_file(request: Request, pxp_id: str):
+    root, prefix, bundle = _igor_context(request)
+    if pxp_id not in {entry["id"] for entry in bundle["igor"]}:
+        raise HTTPException(status_code=404, detail="Igor file not found.")
+    return root, prefix, igor_data.igor_info(root, prefix, pxp_id)
+
+
+def _save_plot(figure, stem: str) -> str:
+    try:
+        path = cli.PLOTS_DIR / f"{stem}_{secrets.token_hex(5)}.png"
+        save_figure(figure, path)
+    finally:
+        plt.close(figure)
+    return _plot_url(path)
+
+
+@app.get("/api/igor")
+def igor_manifest(request: Request):
+    return _igor_context(request)[2]
+
+
+@app.get("/api/igor/tc/plot")
+def igor_tc_plot(request: Request, files: str, y: str = "Freq 1", x: str = "Temp_K"):
+    root, prefix, bundle = _igor_context(request)
+    if x not in igor_data.TC_CHANNELS or y not in igor_data.TC_CHANNELS:
+        raise HTTPException(status_code=400, detail="Unknown Tc channel.")
+    entries = {entry["id"]: entry for entry in bundle["tc"]}
+    ids = [i for i in files.split(",") if i]
+    if not ids or len(ids) > igor_data.MAX_TC_FILES:
+        raise HTTPException(status_code=400, detail=f"Choose 1–{igor_data.MAX_TC_FILES} files.")
+    traces = []
+    for tc_id in ids:
+        entry = entries.get(tc_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Tc file not found.")
+        label = f"{entry['date_folder'] or ''} {entry['name']}" + (f" ({entry['sample_hint']})" if entry.get("sample_hint") else "")
+        traces.append((label.strip(), igor_data.tc_table(root, prefix, tc_id)))
+    figure = igor_data.tc_figure(traces, x_name=x, y_name=y, title=f"{y} vs {x}")
+    return {"url": _save_plot(figure, "igor_tc")}
+
+
+@app.get("/api/igor/tc/{tc_id}")
+def igor_tc_rows(tc_id: str, request: Request, offset: int = Query(0, ge=0)):
+    root, prefix, bundle = _igor_context(request)
+    if tc_id not in {entry["id"] for entry in bundle["tc"]}:
+        raise HTTPException(status_code=404, detail="Tc file not found.")
+    table = igor_data.tc_table(root, prefix, tc_id)
+    return {"columns": igor_data.TC_COLUMNS, "offset": offset, "total": len(table),
+            "rows": table[offset:offset + igor_data.PAGE_ROWS].tolist()}
+
+
+@app.get("/api/igor/files/{pxp_id}")
+def igor_file(pxp_id: str, request: Request):
+    return _igor_file(request, pxp_id)[2]
+
+
+@app.get("/api/igor/files/{pxp_id}/graphs/{graph_id}/plot")
+def igor_graph_plot(pxp_id: str, graph_id: str, request: Request):
+    root, prefix, info = _igor_file(request, pxp_id)
+    graph = next((g for g in info["graphs"] if g["id"] == graph_id), None)
+    if graph is None:
+        raise HTTPException(status_code=404, detail="Graph not found.")
+    figure, drawn, skipped = igor_data.graph_figure(
+        graph, lambda index: igor_data.wave_values(root, prefix, pxp_id, index), info["waves"])
+    if not drawn:
+        plt.close(figure)
+        raise HTTPException(status_code=400, detail="No trace in this graph can be drawn: " + "; ".join(skipped or graph["unsupported"]))
+    return {"url": _save_plot(figure, "igor_graph"), "skipped": skipped}
+
+
+def _stored_wave(info: dict, index: int) -> dict:
+    if not 0 <= index < len(info["waves"]) or not info["waves"][index].get("stored"):
+        raise HTTPException(status_code=404, detail="Numeric wave not found.")
+    return info["waves"][index]
+
+
+@app.get("/api/igor/files/{pxp_id}/waves/{index}/plot")
+def igor_wave_plot(pxp_id: str, index: int, request: Request, x: Optional[int] = None):
+    root, prefix, info = _igor_file(request, pxp_id)
+    wave = _stored_wave(info, index)
+    y = igor_data.wave_values(root, prefix, pxp_id, index)
+    if y.ndim != 1:
+        raise HTTPException(status_code=400, detail=f"{wave['name']} is a {y.ndim}-D wave (image or matrix); only its values table is shown.")
+    x_values, x_name = None, None
+    if x is not None:
+        x_wave = _stored_wave(info, x)
+        x_values = igor_data.wave_values(root, prefix, pxp_id, x)
+        if x_values.shape != y.shape or np.iscomplexobj(x_values):
+            raise HTTPException(status_code=400, detail="The x wave must be real and the same length.")
+        x_name = x_wave["name"]
+    figure = igor_data.wave_figure(wave["name"], wave, y, x_values, x_name)
+    return {"url": _save_plot(figure, "igor_wave")}
+
+
+@app.get("/api/igor/files/{pxp_id}/waves/{index}/values")
+def igor_wave_values(pxp_id: str, index: int, request: Request, offset: int = Query(0, ge=0)):
+    root, prefix, info = _igor_file(request, pxp_id)
+    wave = _stored_wave(info, index)
+    values = igor_data.wave_values(root, prefix, pxp_id, index)
+    flat = values.reshape(len(values), -1) if values.ndim > 1 else values.reshape(-1, 1)
+    page = flat[offset:offset + igor_data.PAGE_ROWS]
+    if np.iscomplexobj(page):
+        rows = [[f"{v.real:.10g}{v.imag:+.10g}i" for v in row] for row in page]
+    else:
+        rows = [[None if not np.isfinite(v) else float(v) for v in row.astype(float)] for row in page]
+    xs = igor_data.x_axis(wave, values)[offset:offset + igor_data.PAGE_ROWS].tolist() if values.ndim == 1 else None
+    return {"offset": offset, "total": len(values), "rows": rows, "x": xs, "shape": list(values.shape)}
+
+
+@app.get("/api/igor/files/{pxp_id}/text/{kind}")
+def igor_text(pxp_id: str, kind: str, request: Request):
+    root, prefix, _info = _igor_file(request, pxp_id)
+    names = {"history": "history.txt", "procedures": "procedures.txt", "recreation": "recreation.txt"}
+    if kind not in names:
+        raise HTTPException(status_code=404, detail="Unknown text section.")
+    raw = igor_data._read(root, prefix, f"igor/{pxp_id}/{names[kind]}").decode("utf-8")
+    return {"text": raw.replace("\r\n", "\n").replace("\r", "\n")}
+
+
+@app.get("/api/igor/figures/{figure_id}")
+def igor_figure(figure_id: str, request: Request):
+    root, prefix, bundle = _igor_context(request)
+    entry = next((f for f in bundle["figures"] if f["id"] == figure_id), None)
+    if entry is None or not entry.get("preview"):
+        raise HTTPException(status_code=404, detail="Figure preview not found.")
+    raw = igor_data._read(root, prefix, f"figures/{figure_id}.png")
+    return {"url": "data:image/png;base64," + base64.b64encode(raw).decode("ascii"), "name": entry["name"]}
 
 
 def _run_bundle(request: Request) -> tuple[str, dict]:

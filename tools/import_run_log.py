@@ -40,7 +40,10 @@ LEGEND_ANGLES = {
     "057": {"RG4": 0, "RG5": 0}, "058": {"RG4": 10, "RG5": 10},
     "063": {"RG4": 20, "RG5": 20}, "065": {"RG4": 30, "RG5": 30},
     "066": {"RG4": 35, "RG5": 35}, "067": {"RG4": 40, "RG5": 40},
-    "068": {"RG4": 45, "RG5": 45}, "069": {"RG4": 40, "RG5": 50},
+    # 069: RG4TransportAngleDependence.pdf types "40°" (a typo); the RG5 PDF,
+    # every legend in B-Ga_MagLabSept2026.pxp and its 6980 steps (247 steps
+    # per 5° from 067's 40° and 068's 45°) all give 50°.
+    "068": {"RG4": 45, "RG5": 45}, "069": {"RG4": 50, "RG5": 50},
     "070": {"RG4": 55, "RG5": 55}, "071": {"RG4": 60, "RG5": 60},
     "072": {"RG4": 70, "RG5": 70}, "075": {"RG4": 90, "RG5": 90},
 }
@@ -222,6 +225,11 @@ def build(root: Path) -> dict:
         entry = log.get(number) or {}
         if entry.get("steps_min") != steps or entry.get("steps_max") != steps:
             raise ValueError(f"RG6 legend steps {steps} disagree with datasheet for {number}: {entry}")
+    problems.append(
+        "File 069: RG4TransportAngleDependence.pdf labels it 40°, but its rotator position "
+        "(6980 steps, 247 steps per 5° after 067 = 40° and 068 = 45°), the RG5 PDF and every "
+        "legend in B-Ga_MagLabSept2026.pxp give 50°. The platform uses 50°."
+    )
     for number, angles in LEGEND_ANGLES.items():
         if len(set(angles.values())) > 1:
             problems.append(

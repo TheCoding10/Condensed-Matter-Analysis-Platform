@@ -6,7 +6,7 @@ export interface AuthCheckResponse {
 }
 
 export interface LoadDatasetResponse {
-  kind?: 'project' | 'scan' | 'waveform' | 'run'
+  kind?: 'project' | 'scan' | 'waveform' | 'run' | 'igor'
   dataset?: string
   count: number
   skipped: number
@@ -329,4 +329,83 @@ export interface RunOverlay extends PlotEntry {
     resolution_tesla: number
     sweep_direction: string
   }[]
+}
+
+export interface IgorTcEntry {
+  id: string
+  source: string
+  name: string
+  date_folder: string | null
+  sample_hint: string | null
+  rows: number
+  temperature_range: [number, number] | null
+  direction: string
+  header_note: string | null
+  loaded_by: string[]
+}
+
+export interface IgorFileEntry {
+  id: string
+  source: string
+  bytes: number
+  waves: number
+  stored_waves: number
+  graphs: number
+  plottable_graphs: number
+}
+
+export interface IgorFigureEntry {
+  id: string
+  source: string
+  name: string
+  preview: boolean
+}
+
+export interface IgorManifest {
+  label: string
+  tc: IgorTcEntry[]
+  igor: IgorFileEntry[]
+  figures: IgorFigureEntry[]
+  excluded: { source: string; reason: string }[]
+  problems: string[]
+  tc_notes: string
+}
+
+export interface IgorWave {
+  index: number
+  path: string
+  name: string
+  dtype: string
+  shape: number[]
+  data_units: string
+  x_units: string
+  note: string
+  stored: boolean
+  reason?: string
+  range?: [number | null, number | null] | null
+}
+
+export interface IgorGraph {
+  id: string
+  title: string
+  traces: { trace: string; y: string; x: string | null }[]
+  labels: Record<string, string>
+  notes: string[]
+  unsupported: string[]
+  plottable: boolean
+}
+
+export interface IgorFileInfo {
+  id: string
+  source: string
+  waves: IgorWave[]
+  graphs: IgorGraph[]
+}
+
+export interface IgorWaveValues {
+  offset: number
+  total: number
+  rows: (number | string | null)[][]
+  x: number[] | null
+  shape: number[]
 }

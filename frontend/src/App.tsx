@@ -7,6 +7,7 @@ import { ProjectPanel } from './components/ProjectPanel'
 import { ScanPanel } from './components/ScanPanel'
 import { WaveformPanel } from './components/WaveformPanel'
 import { RunPanel } from './components/RunPanel'
+import { IgorPanel } from './components/IgorPanel'
 
 type Tab = 'summary' | 'search' | 'experiments' | 'run'
 
@@ -15,7 +16,7 @@ interface DatasetState {
   count: number
   skipped: number
   filenames: string[]
-  kind?: 'project' | 'scan' | 'waveform' | 'run'
+  kind?: 'project' | 'scan' | 'waveform' | 'run' | 'igor'
 }
 
 const initialDataset: DatasetState = { loaded: false, count: 0, skipped: 0, filenames: [] }
@@ -39,7 +40,7 @@ function App() {
             <h1 className="text-xl font-semibold">Agosta Lab Data Platform</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {dataset.loaded
-                ? `${dataset.count} ${dataset.kind === 'project' ? 'workbooks' : dataset.kind === 'scan' ? 'scans' : dataset.kind === 'waveform' ? 'recordings' : `experiment${dataset.count === 1 ? '' : 's'}`} loaded${
+                ? `${dataset.count} ${dataset.kind === 'project' ? 'workbooks' : dataset.kind === 'scan' ? 'scans' : dataset.kind === 'waveform' ? 'recordings' : dataset.kind === 'igor' ? 'Igor files' : `experiment${dataset.count === 1 ? '' : 's'}`} loaded${
                     dataset.skipped ? ` · ${dataset.skipped} skipped` : ''
                   }`
                 : 'Load a dataset to get started.'}
@@ -64,7 +65,7 @@ function App() {
       <nav className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-6">
           {dataset.kind && dataset.kind !== 'run' ? (
-            <span className="border-b-2 border-indigo-600 px-3 py-3 text-sm font-medium text-indigo-600">{dataset.kind === 'scan' ? 'Scans' : dataset.kind === 'waveform' ? 'Waveforms' : 'Project data'}</span>
+            <span className="border-b-2 border-indigo-600 px-3 py-3 text-sm font-medium text-indigo-600">{dataset.kind === 'scan' ? 'Scans' : dataset.kind === 'waveform' ? 'Waveforms' : dataset.kind === 'igor' ? 'Igor analysis' : 'Project data'}</span>
           ) : [...(dataset.kind === 'run' ? [{ id: 'run' as Tab, label: 'Run log & overlays' }] : []), ...TABS].map(({ id, label }) => (
             <button
               key={id}
@@ -85,6 +86,7 @@ function App() {
         {dataset.kind === 'project' && <ProjectPanel key={loadId} />}
         {dataset.kind === 'scan' && <ScanPanel key={loadId} />}
         {dataset.kind === 'waveform' && <WaveformPanel key={loadId} />}
+        {dataset.kind === 'igor' && <IgorPanel key={loadId} />}
         {dataset.kind === 'run' && tab === 'run' && <RunPanel key={loadId} />}
         {(!dataset.kind || dataset.kind === 'run') && tab === 'summary' && <SummaryPanel datasetLoaded={dataset.loaded} />}
         {(!dataset.kind || dataset.kind === 'run') && tab === 'search' && <SearchPanel datasetLoaded={dataset.loaded} />}

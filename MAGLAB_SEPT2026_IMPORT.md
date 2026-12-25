@@ -74,8 +74,10 @@ unique, so the Day folders are not needed) and the bundle at
   `SdH_Angles_RG5.pdf`. The importer checks that `RG6TransAngleDep.pdf`'s step
   legends match the datasheet. No steps-to-degrees formula is applied. Day 2's
   0°–54° steps (230–2700) use a different mounting, so they get no degree labels.
-- File 069 conflicts: the RG4 legend says 40° and the RG5 legend says 50°.
-  Both are kept, and each sample's plot uses its own legend.
+- File 069 is labelled 50° for both samples. The RG4 PDF's legend says 40°,
+  but its 6980 rotator steps (247 steps per 5° after 067 = 40° and 068 = 45°),
+  the RG5 PDF and every legend in the group's `B-Ga_MagLabSept2026.pxp`
+  give 50°. The 40° is treated as a typo and listed under problems.
 - Datasheet temperatures are labelled "(log)". They do not match any one
   thermometer channel (e.g. at "3.25" Probe_Cernox reads ≈3.37 and
   Probe_RuOx ≈2.80; at "0.7" ≈0.89 and ≈0.57). Thermometers are left as

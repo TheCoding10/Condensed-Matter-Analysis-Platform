@@ -20,8 +20,7 @@ import type {
   SearchRequest,
   SearchResponse,
   StandardPlotsResponse,
-  SummaryResponse,
-} from './types'
+  SummaryResponse, IgorFileInfo, IgorManifest, IgorWaveValues } from './types'
 
 export const API_BASE_URL: string =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:8000'
@@ -102,6 +101,18 @@ export function toPlotUrl(url: string | null): string | null {
 
 export const api = {
   run: () => request<RunBundle>('/api/run'),
+  igor: () => request<IgorManifest>('/api/igor'),
+  igorTcPlot: (params: Record<string, string>) =>
+    request<{ url: string }>(`/api/igor/tc/plot?${new URLSearchParams(params).toString()}`),
+  igorFile: (id: string) => request<IgorFileInfo>(`/api/igor/files/${encodeURIComponent(id)}`),
+  igorGraphPlot: (id: string, graph: string) =>
+    request<{ url: string; skipped: string[] }>(`/api/igor/files/${encodeURIComponent(id)}/graphs/${encodeURIComponent(graph)}/plot`),
+  igorWavePlot: (id: string, index: number, x?: number) =>
+    request<{ url: string }>(`/api/igor/files/${encodeURIComponent(id)}/waves/${index}/plot${x === undefined ? '' : `?x=${x}`}`),
+  igorWaveValues: (id: string, index: number, offset: number) =>
+    request<IgorWaveValues>(`/api/igor/files/${encodeURIComponent(id)}/waves/${index}/values?offset=${offset}`),
+  igorText: (id: string, kind: string) => request<{ text: string }>(`/api/igor/files/${encodeURIComponent(id)}/text/${kind}`),
+  igorFigure: (id: string) => request<{ url: string; name: string }>(`/api/igor/figures/${encodeURIComponent(id)}`),
   runOverlay: (params: Record<string, string>) =>
     request<RunOverlay>(`/api/run/overlay?${new URLSearchParams(params).toString()}`),
   runTablePlot: (index: number) => request<PlotEntry>(`/api/run/tables/${index}/plot`),
