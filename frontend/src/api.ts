@@ -7,6 +7,8 @@ import type {
   ExperimentsResponse,
   ExportResponse,
   LoadDatasetResponse,
+  ProjectBundle,
+  PlotEntry,
   SearchRequest,
   SearchResponse,
   StandardPlotsResponse,
@@ -91,6 +93,9 @@ export function toPlotUrl(url: string | null): string | null {
 }
 
 export const api = {
+  project: () => request<ProjectBundle>('/api/project'),
+  projectPlot: (workbookId: string, chartId: string) =>
+    request<PlotEntry>(`/api/project/plots/${encodeURIComponent(workbookId)}/${encodeURIComponent(chartId)}`),
   authCheck: () => request<AuthCheckResponse>('/api/auth/check'),
 
   defaultPath: () => request<DefaultPathResponse>('/api/dataset/default-path'),

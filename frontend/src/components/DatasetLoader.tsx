@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError } from '../api'
-import type { DatasetAlias } from '../types'
+import type { DatasetAlias, LoadDatasetResponse } from '../types'
 import { Button } from './common'
 
 interface DatasetLoaderProps {
-  onLoaded: (result: { count: number; skipped: number; filenames: string[] }) => void
+  onLoaded: (result: LoadDatasetResponse) => void
 }
 
 export function DatasetLoader({ onLoaded }: DatasetLoaderProps) {

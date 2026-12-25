@@ -35,6 +35,7 @@ from pydantic import BaseModel
 
 import main as cli
 import remote_data
+import project_data
 from dataset_analyzer import DatasetAnalyzer
 from experiment_loader import Experiment
 from search_engine import (
@@ -79,6 +80,12 @@ DATASET_ALIASES: dict[str, dict[str, str]] = {
         "label": "ET-NH4Hg — Brooks",
         "path": f"{DATA_ROOT}/ET-NH4HgFromBrooks/platform_data",
         "remote_prefix": "ET-NH4HgFromBrooks/platform_data",
+    },
+    "pfltprojects": {
+        "label": "PFLT Projects",
+        "path": f"{DATA_ROOT}/PFLTProjects/platform_data",
+        "remote_prefix": "PFLTProjects/platform_data",
+        "kind": "project",
     },
 }
 
@@ -162,6 +169,8 @@ def _remote_prefix(key: str) -> str:
 
 
 def _load_dataset(key: str) -> cli.DatasetLoadResult:
+    if DATASET_ALIASES.get(key, {}).get("kind") == "project":
+        raise HTTPException(status_code=400, detail="This dataset contains project workbooks. Use the Project data view.")
     with _load_lock:
         if key not in _datasets:
             try:
@@ -266,6 +275,14 @@ def _resolve_requested_path(raw_path: str) -> Path:
 
 @app.post("/api/dataset/load")
 def load_dataset(request: LoadDatasetRequest):
+    project_key = (request.path or "").strip().lower()
+    if DATASET_ALIASES.get(project_key, {}).get("kind") == "project":
+        project_data.load_bundle.cache_clear()
+        bundle = _project_bundle(project_key)
+        _state["current"] = project_key
+        _state["last_search_results"] = None
+        return {"dataset": project_key, "kind": "project", "count": len(bundle["workbooks"]),
+                "skipped": 0, "filenames": [w["source"] for w in bundle["workbooks"]]}
     if remote_data.enabled():
         # Listing is enough here; files download when they're first used.
         key = (request.path or "nhmfl2020").strip().lower()
@@ -284,6 +301,39 @@ def load_dataset(request: LoadDatasetRequest):
         "skipped": load_result.skipped_count,
         "filenames": [Path(e.filename).name for e in load_result.experiments],
     }
+
+
+def _project_bundle(key: str):
+    alias = DATASET_ALIASES.get(key)
+    if alias is None or alias.get("kind") != "project":
+        raise HTTPException(status_code=400, detail="Load a project dataset first.")
+    try:
+        return project_data.load_bundle(alias["path"], alias["remote_prefix"])
+    except (FileNotFoundError, ValueError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@app.get("/api/project")
+def project_workbooks(request: Request):
+    return _project_bundle(_dataset_key(request))
+
+
+@app.get("/api/project/plots/{workbook_id}/{chart_id}")
+def project_plot(workbook_id: str, chart_id: str, request: Request):
+    bundle = _project_bundle(_dataset_key(request))
+    for workbook in bundle["workbooks"]:
+        if workbook["id"] != workbook_id:
+            continue
+        for chart in workbook["charts"]:
+            if chart["id"] == chart_id:
+                figure, _axis = project_data.make_chart(chart)
+                try:
+                    path = cli.PLOTS_DIR / f"project_{workbook_id}_{chart_id}_{secrets.token_hex(4)}.png"
+                    save_figure(figure, path)
+                finally:
+                    plt.close(figure)
+                return {"title": chart["title"], "url": _plot_url(path)}
+    raise HTTPException(status_code=404, detail="Project chart not found.")
 
 
 @app.get("/api/experiments")

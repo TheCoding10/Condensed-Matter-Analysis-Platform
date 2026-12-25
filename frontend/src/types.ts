@@ -6,6 +6,7 @@ export interface AuthCheckResponse {
 }
 
 export interface LoadDatasetResponse {
+  kind?: 'project'
   dataset?: string
   count: number
   skipped: number
@@ -153,4 +154,46 @@ export interface DatasetAliasesResponse {
 
 export interface ApiErrorBody {
   detail: string
+}
+
+export interface ProjectCell {
+  address: string
+  value: string | number | boolean | null
+  type: string
+  formula?: string | null
+  formula_attributes?: Record<string, string>
+}
+
+export interface ProjectSheet {
+  name: string
+  cells: ProjectCell[]
+  numeric_count: number
+  formula_count: number
+}
+
+export interface ProjectChart {
+  id: string
+  title: string
+  x_label: string
+  y_label: string
+  notes: string
+  series: { label: string; x_reference: string; y_reference: string }[]
+}
+
+export interface ProjectWorkbook {
+  id: string
+  source: string
+  sha256: string
+  category: string
+  description: string
+  sheets: ProjectSheet[]
+  charts: ProjectChart[]
+  warnings: string[]
+}
+
+export interface ProjectBundle {
+  label: string
+  notes: string
+  workbooks: ProjectWorkbook[]
+  source_catalog: { path: string; bytes: number; status: string }[]
 }
